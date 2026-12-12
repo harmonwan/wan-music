@@ -343,8 +343,6 @@ const getPlatformColor = (platform, status) => {
   const platformColors = {
     netease: 'default',
     qq: 'default',
-    kugou: 'default',
-    kuwo: 'default',
   }
   return platformColors[platform] || 'default'
 }

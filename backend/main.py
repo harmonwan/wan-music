@@ -37,6 +37,25 @@ CORS(app)
 app.register_blueprint(music_bp)
 
 
+# ==================== 启动时 cookie 有效性检测 ====================
+
+def _warm_cookie_check():
+    """后台线程预热网易云 cookie 有效性检测（不阻塞启动）
+
+    结果缓存在 sources.cookie_source.netease_official._cookie_status，
+    取 URL 竞速前通过 check_cookie()/is_cookie_valid() 读取。
+    """
+    import threading
+    try:
+        from sources.cookie_source import netease_official
+        threading.Thread(target=netease_official.check_cookie, daemon=True).start()
+    except Exception as e:
+        logger.warning(f'cookie 检测线程启动失败: {e}')
+
+
+_warm_cookie_check()
+
+
 # ==================== HTTP 请求日志 ====================
 
 # 不打日志的路径（健康检查 + 静态资源 + 图片代理 噪声大）
@@ -180,8 +199,13 @@ def vite_static(filename=None):
 
 @app.route('/health', methods=['GET'])
 def health_check():
-    """健康检查"""
-    return {'status': 'healthy'}
+    """健康检查（附带网易云 cookie 检测状态）"""
+    try:
+        from sources.cookie_source import netease_official
+        cookie_label = netease_official.cookie_status_label()
+    except Exception:
+        cookie_label = 'unchecked'
+    return {'status': 'healthy', 'netease_cookie': cookie_label}
 
 
 # SPA catch-all：未匹配到的非 API 路径全部回退到 index.html

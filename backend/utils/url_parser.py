@@ -42,28 +42,6 @@ URL_PATTERNS = {
             r'https?://i\.y\.qq\.com/n2/m/share/details/taoge\.html\?.*id=(\d+)',
         ],
     },
-    'kugou': {
-        'music': [
-            r'https?://www\.kugou\.com/song/#hash=([a-zA-Z0-9]+)',
-            r'https?://www\.kugou\.com/mixsong/([a-zA-Z0-9]+)',
-            r'https?://m\.kugou\.com/app/i/getSongInfo\.php\?.*hash=([a-zA-Z0-9]+)',
-        ],
-        'playlist': [
-            r'https?://www\.kugou\.com/yy/special/single/(\d+)\.html',
-            r'https?://m\.kugou\.com/plist/list/index\.php\?.*id=(\d+)',
-        ],
-    },
-    'kuwo': {
-        'music': [
-            r'https?://www\.kuwo\.cn/play_detail/(\d+)',
-            r'https?://m\.kuwo\.cn/yinyue/(\d+)',
-            r'https?://y\.kuwo\.cn/song/([a-zA-Z0-9]+)',
-        ],
-        'playlist': [
-            r'https?://www\.kuwo\.cn/playlist/detail/(\d+)',
-            r'https?://m\.kuwo\.cn/playlist/(\d+)',
-        ],
-    },
 }
 
 

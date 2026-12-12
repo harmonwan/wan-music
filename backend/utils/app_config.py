@@ -20,18 +20,6 @@ PLATFORMS: List[Dict[str, str]] = [
         'color': '#31c27c',
         'description': 'QQ音乐平台',
     },
-    {
-        'id': 'kugou',
-        'name': '酷狗音乐',
-        'color': '#2a8eff',
-        'description': '酷狗音乐平台',
-    },
-    {
-        'id': 'kuwo',
-        'name': '酷我音乐',
-        'color': '#ff6600',
-        'description': '酷我音乐平台',
-    },
 ]
 
 
@@ -107,41 +95,20 @@ QUALITY_LEVELS: Dict[str, Dict[str, Any]] = {
 
 # ==================== 平台-音质映射 ====================
 
-# 每个平台在第三方 API 实际能获取到的最高音质
-# 数据来源：实测（见 scripts/probe_apis.py + v1.1.3 对比测试）
-#
-# 实测结论（2026-06-28）：
-# - netease: 第三方源（xuanluoge/cunyu/gdstudio/cenguigui）能拿到 lossless 和 hires
-# - qq: vkeys quality=13 验证能拿 FLAC（25.3MB Q000 prefix），max=lossless
-# - kugou: haitanw 用 SQFileHash 能拿 FLAC，max=lossless
-# - kuwo: cenguigui (cgg) 拿 FLAC lossless 验证可用，max=lossless
-#
-# fallback_chain 是**平台能力上限**（不考虑单首歌曲），具体每首歌能下到哪个
-# 等级由该歌曲的 qualityMap 决定（music_client.get_song 在循环时会用 qualityMap 过滤）
+# 每个平台实际能获取到的最高音质
+# 数据来源：实测（2026-12）
+# - netease: 竞速取 URL（musicdl 第三方源 vs cookie 官方 EAPI），cookie VIP 可拿 hires
+# - qq: musicdl 串行（第三方源 → 官方 vkey），可拿 lossless（FLAC）
 PLATFORM_QUALITY_SUPPORT: Dict[str, Dict[str, Any]] = {
     'netease': {
         'max_quality': 'hires',
         'fallback_chain': ['hires', 'lossless', 'exhigh', 'standard'],
+        'note': '竞速：musicdl 第三方源 vs cookie 官方 EAPI（hires→lossless→exhigh→standard）',
     },
     'qq': {
-        # vkeys quality=13 (SPATIAL_AUDIO) 验证能返 FLAC
-        # Q000 prefix 实际是 Atmos 2.0 (25.3MB)，不是真正 lossless
-        # max_quality 保守设为 lossless（不写 hires/dolby，避免假象）
         'max_quality': 'lossless',
         'fallback_chain': ['lossless', 'exhigh', 'standard'],
-        'note': 'vkeys quality=13 能拿 FLAC (25MB+，Q000 prefix)',
-    },
-    'kugou': {
-        'max_quality': 'lossless',
-        'fallback_chain': ['lossless', 'exhigh', 'standard'],
-        'note': 'FLAC 用 SQFileHash 命中，MP3 用 FileHash 命中（normalize 已分别存为 id/mp3_hash）',
-    },
-    'kuwo': {
-        # 搜索 qualityMap 含 jymaster（77%）但唯一 jymaster 源 ccwu 已失效，
-        # 可用源（nxinxz）hires/standard/exhigh 只返 mp3，lossless 返 flac
-        'max_quality': 'lossless',
-        'fallback_chain': ['lossless', 'exhigh', 'standard'],
-        'note': '搜索 qualityMap 含 jymaster 但无可用源，实际最高=lossless',
+        'note': 'musicdl 串行：第三方源 → 官方 vkey',
     },
 }
 
@@ -246,14 +213,10 @@ def get_full_config() -> Dict[str, Any]:
     """获取完整配置（前端 /config 接口使用）"""
     import time
     return {
-        'version': '1.0',
+        'version': '2.0',
         'timestamp': int(time.time()),
         'platforms': get_platforms(),
         'qualities': get_quality_options(),
         'filename_formats': get_filename_format_options(),
         'platform_quality_support': PLATFORM_QUALITY_SUPPORT,
-        'lines': [
-            {'id': 0, 'name': '项目源', 'description': '自有音乐数据源'},
-            {'id': 1, 'name': 'musicdl', 'description': 'musicdl 底层源'},
-        ],
     }

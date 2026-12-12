@@ -63,7 +63,7 @@
               :key="idx"
               :class="{ active: idx === currentLyricIndex }"
               :title="`点击跳转到 ${line.text}`"
-              @click="seekTo(line.time)"
+              @click.stop="seekTo(line.time)"
             >{{ line.text }}</li>
           </ul>
         </div>
@@ -129,11 +129,22 @@ const formatTime = (time) => {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
-/** 双击歌词跳转播放位置 */
-const seekTo = (time) => {
+/** 点击歌词：跳转到对应位置并继续播放（若已暂停则恢复播放） */
+const seekTo = async (time) => {
   if (!audioRef.value || typeof time !== 'number') return
   audioRef.value.currentTime = time
   currentTime.value = time
+  if (!isPlaying.value) {
+    try {
+      await audioRef.value.play()
+      isPlaying.value = true
+      emit('play')
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        isPlaying.value = false
+      }
+    }
+  }
 }
 
 /** 解析 LRC 文本为 {time, text} 数组 */

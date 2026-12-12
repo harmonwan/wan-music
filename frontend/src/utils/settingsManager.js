@@ -6,11 +6,9 @@ const STORAGE_KEY = 'app-settings'
 export const defaultSettings = {
   filenameFormat: 'song-artist',     // song-artist | artist-song | song
   writeMetadata: true,               // 自动写入元数据（产品需求：默认开启）
-  layoutMode: 'single-column',
   enableCache: true,                 // 搜索/歌单详情页缓存开关
   cacheTTLMinutes: 24 * 60,
   selectedQuality: 'lossless',       // 默认音质
-  musicLine: 0,                      // 线路：0=项目源, 1=musicdl
 }
 
 export const settings = reactive({ ...defaultSettings })
@@ -26,9 +24,12 @@ export const loadSettings = () => {
       const parsed = JSON.parse(saved)
       Object.assign(settings, { ...defaultSettings, ...parsed })
 
-      // 旧版本 layoutMode 字段已废弃
+      // 旧版本 layoutMode / musicLine 字段已废弃
       if (parsed.layoutMode !== undefined) {
         delete settings.layoutMode
+      }
+      if (parsed.musicLine !== undefined) {
+        delete settings.musicLine
       }
       // 旧版本强制 writeMetadata = true
       settings.writeMetadata = defaultSettings.writeMetadata

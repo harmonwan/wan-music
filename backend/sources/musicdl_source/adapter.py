@@ -1,95 +1,66 @@
-"""musicdl 适配器 - 直接调用 musicdl 库（Python 3.10+ 兼容）"""
+"""musicdl 取 URL 引擎
+
+职责：网易云 / QQ 平台按用户请求的音质解析播放/下载 URL。
+- 搜索不走 musicdl（搜索在 search_api 公开 API 模块）
+- 网易：竞速 = musicdl 第三方源（音质截断） vs cookie 官方 EAPI（hires→…降级）
+- QQ：不竞速，只走 musicdl（第三方源 → 官方 vkey 串行）
+- native raw dict 由上层传入（search 阶段缓存，miss 时调官方详情接口重建）
+"""
 import contextlib
-import os
+import enum
+import importlib
+import logging
 import shutil
 import sys
-from typing import Optional
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any, Dict, Optional
+from urllib.parse import urlparse
 
 from musicdl import musicdl
 
-from .converter import musicdl_to_search_song, musicdl_to_song_info
+from ..cookie_source import netease_official
+from ..search_api import netease as netease_api, qq as qq_api
+
+logger = logging.getLogger(__name__)
 
 # 平台名 → musicdl 内部 client class 名
 PLATFORM_MAP = {
     'netease': 'NeteaseMusicClient',
     'qq': 'QQMusicClient',
-    'kugou': 'KugouMusicClient',
-    'kuwo': 'KuwoMusicClient',
 }
 
-# 单例 client 缓存（按 source 懒加载）
+# musicdl 音质截断配置（保留自旧版，已实测调优）
+# key: platform, value: (模块路径, 类/变量名, 属性名, {quality → 截断下标})
+_QUALITY_LIST_CONF = {
+    'qq': ('musicdl.modules.utils.qqutils', 'SongFileType', 'SORTED_QUALITIES',
+           {'lossless': 3, 'exhigh': 8, 'standard': 9}),
+    'netease': ('musicdl.modules.utils.neteaseutils', None, 'MUSIC_QUALITIES',
+                {'hires': 3, 'lossless': 4, 'exhigh': 6, 'standard': 7}),
+}
+
+# 单例 client 缓存
 _clients: dict[str, musicdl.MusicClient] = {}
 
-# 搜索结果缓存 {source:keyword → list[dict]}
-_search_cache: dict[str, list[dict]] = {}
 
-# 原始搜索 API 响应缓存 {source:song_id → 原始 dict}，用于快速 URL 解析
-_raw_search_cache: dict[str, dict] = {}
-
-
-def _get_client(source: str, search_size: int = 50) -> Optional[musicdl.MusicClient]:
-    """获取或创建对应平台的 MusicClient 实例"""
+def _get_client(source: str) -> Optional[musicdl.MusicClient]:
+    """获取或创建对应平台的 MusicClient 实例（仅用于取 URL 解析）"""
     client_name = PLATFORM_MAP.get(source)
     if not client_name:
         return None
-    cache_key = f'{client_name}_size{search_size}'
-    if cache_key not in _clients:
-        init_cfg = {client_name: {'search_size_per_source': search_size}}
-        _clients[cache_key] = musicdl.MusicClient(
+    if client_name not in _clients:
+        _clients[client_name] = musicdl.MusicClient(
             music_sources=[client_name],
-            init_music_clients_cfg=init_cfg,
+            init_music_clients_cfg={client_name: {'search_size_per_source': 5}},
         )
-    return _clients[cache_key]
+    return _clients[client_name]
 
 
 def _cleanup_output(client: musicdl.MusicClient):
-    """删除 musicdl 自动创建的 search_results.pkl 目录"""
-    for src_name, work_dir in getattr(client, 'work_dirs', {}).items():
-        if work_dir and os.path.isdir(work_dir):
+    """删除 musicdl 自动创建的 work_dirs（search_results.pkl 等）"""
+    for _src, work_dir in getattr(client, 'work_dirs', {}).items():
+        if work_dir and Path(work_dir).is_dir():
             shutil.rmtree(work_dir, ignore_errors=True)
-
-
-def parse_playlist(playlist_url: str) -> Optional[dict]:
-    """musicdl v2.13.1 未实现 parseplaylist，此函数保留以便前端提示"""
-    return None
-
-
-def _do_search(keyword: str, source: str, search_size: int = 5) -> list[dict]:
-    """执行搜索，返回原始 dict 列表"""
-    client = _get_client(source, search_size)
-    if not client:
-        return []
-
-    client_name = PLATFORM_MAP[source]
-    try:
-        with contextlib.redirect_stdout(sys.stderr):
-            results = client.search(keyword)
-    except Exception:
-        return []
-    finally:
-        _cleanup_output(client)
-
-    items = results.get(client_name, [])
-    return [_song_to_dict(s) for s in items]
-
-
-def _song_to_dict(song) -> dict:
-    """SongInfo → 可 JSON 序列化的 dict"""
-    return {
-        'identifier': song.identifier or '',
-        'song_name': song.song_name or '',
-        'singers': song.singers or '',
-        'album': song.album or '',
-        'ext': song.ext or '',
-        'file_size_bytes': song.file_size_bytes or 0,
-        'duration_s': song.duration_s or 0,
-        'bitrate': song.bitrate or 0,
-        'lyric': song.lyric or '',
-        'cover_url': song.cover_url or '',
-        'source': song.source or '',
-        'download_url': _normalize_download_url(song.download_url),
-        'root_source': song.root_source or '',
-    }
 
 
 def _normalize_download_url(url) -> str:
@@ -110,227 +81,327 @@ def _normalize_download_url(url) -> str:
     return str(url)
 
 
-def search(keyword: str, source: str, limit: int = 0, quality: str = 'lossless') -> list[dict]:
-    """搜索歌曲，返回统一格式的搜索结果列表"""
-    cache_key = f'{source}:{keyword}:{limit}'
-    # musicdl 的 search_size_per_source 控制每个平台搜索多少条数据
-    # search_size=15 通常返回 10~15 条结果（足够日常使用）
-    search_size = 15
-    raw_songs = _do_search(keyword, source, search_size)
-
-    # 转为统一格式（传入用户请求音质，让 converter 做 qualityMap 过滤）
-    songs = []
-    for raw in raw_songs:
-        try:
-            songs.append(musicdl_to_search_song(raw, source, requested=quality))
-        except Exception:
-            continue
-
-    # 按 limit 截断后缓存
-    result = songs[:limit] if limit > 0 else songs
-    _search_cache[cache_key] = result
-    return result
+def _is_valid_info(song_info) -> bool:
+    """musicdl SongInfo 是否带有可用的下载 URL"""
+    u = getattr(song_info, 'download_url', None)
+    return bool(u and str(u).startswith('http'))
 
 
-def get_song(song_id: str, source: str, keyword: str = '', quality: str = 'lossless') -> Optional[dict]:
-    """获取单曲信息，返回 /song 接口格式
+# ==================== 截断控制 ====================
 
-    注：musicdl 内部 _parsewiththirdpartapis + _parsewithofficialapiv1 会用所有可用 quality
-    尝试解析下载 URL（受 quality 截断参数约束），所以外层无需再做 quality 循环降级。
-    musicdl 拿不到 URL 时返回的 dict 不会带 _attempt_log（仅作 None 返回），
-    错误信息由 service 层用通用文案填充。
+def _apply_truncation(source: str, quality: str):
+    """按请求音质截断 musicdl 全局音质列表
+
+    返回 (conf, quality_container, ql, ql_snapshot, ql_is_tuple)，用于 finally 恢复
     """
-    raw = _find_in_cache(song_id, source, keyword)
-    if not raw:
+    conf = _QUALITY_LIST_CONF.get(source)
+    truncate_idx = conf[3].get(quality) if conf else None
+    logger.info(f'音质截断: source={source}, quality={quality}, 截断索引={truncate_idx}')
+    if truncate_idx is None or conf is None:
+        return conf, None, None, None, False
+
+    try:
+        mod = importlib.import_module(conf[0])
+        container = getattr(mod, conf[1]) if conf[1] else mod
+    except Exception:
+        logger.warning(f'音质截断: 无法加载 {conf[0]}.{conf[1] or ""}，不截断')
+        return conf, None, None, None, False
+
+    ql = getattr(container, conf[2], None)
+    if ql is None:
+        return conf, container, None, None, False
+
+    if isinstance(ql, enum.Enum):
+        snapshot = list(ql.value)
+        ql.value[:] = ql.value[truncate_idx:]
+        return conf, container, ql, snapshot, False
+    if isinstance(ql, tuple):
+        snapshot = ql
+        setattr(container, conf[2], ql[truncate_idx:])
+        return conf, container, ql, snapshot, True
+    snapshot = list(ql)
+    ql[:] = ql[truncate_idx:]
+    return conf, container, ql, snapshot, False
+
+
+def _restore_truncation(conf, container, ql, snapshot, is_tuple):
+    """恢复被截断的全局音质列表"""
+    if snapshot is None or container is None or conf is None:
+        return
+    if isinstance(ql, enum.Enum):
+        ql.value[:] = snapshot
+    elif is_tuple:
+        setattr(container, conf[2], snapshot)
+    else:
+        ql[:] = snapshot
+
+
+# ==================== raw 重建 ====================
+
+def _rebuild_raw(source: str, song_id: str) -> Optional[dict]:
+    """raw 缓存 miss 时，调官方详情接口重建 native search_result"""
+    if source == 'netease':
+        return netease_api.get_raw(song_id)
+    if source == 'qq':
+        return qq_api.get_raw(song_id)
+    return None
+
+
+# ==================== QQ：musicdl 串行（第三方 → 官方 vkey） ====================
+
+def _resolve_qq(raw: dict, song_id: str, quality: str) -> Optional[dict]:
+    """musicdl 串行解析（第三方源 → 官方 vkey 链式比较），返回 resolved dict 或 None"""
+    client = _get_client('qq')
+    platform_client = client.music_clients.get('QQMusicClient') if client else None
+    if not platform_client:
         return None
 
-    # 缓存命中但没有下载 URL → 用 musicdl 平台 client 直接解析
-    if not raw.get('download_url'):
-        _resolve_song_url(raw, song_id, source, quality=quality)
-
-    return musicdl_to_song_info(raw, source, level=quality)
-
-
-def _resolve_song_url(raw: dict, song_id: str, source: str, quality: str = 'lossless'):
-    """用 musicdl 平台 client 的 _parsewiththirdpartapis 快速解析单曲下载 URL"""
-    _log = __import__('logging').getLogger(__name__)
-    raw_key = f'{source}:{song_id}'
-    raw_search = _raw_search_cache.get(raw_key)
-    if not raw_search:
-        # 尝试带前缀的 key（kuwo 可能存为 MUSIC_xxx）
-        alt_key = f'{source}:MUSIC_{song_id}'
-        raw_search = _raw_search_cache.get(alt_key)
-        if not raw_search:
-            _log.warning('resolve_song_url: raw_search not found for %s', raw_key)
-            return
-    client = _get_client(source)
-    if not client:
-        return
-
-    client_name = PLATFORM_MAP.get(source)
-    if not client_name:
-        return
-
-    platform_client = client.music_clients.get(client_name)
-    if not platform_client:
-        return
-
-    # ===== 各平台音质档位截断配置 =====
-    # key: platform, value: (导入路径, 类/变量名, 属性名, {quality→截断下标})
-    _QUALITY_LIST_CONF = {
-        'qq': ('musicdl.modules.utils.qqutils', 'SongFileType', 'SORTED_QUALITIES',
-               {'lossless': 3, 'exhigh': 8, 'standard': 9}),
-        'netease': ('musicdl.modules.utils.neteaseutils', None, 'MUSIC_QUALITIES',
-                    {'hires': 3, 'lossless': 4, 'exhigh': 6, 'standard': 7}),
-        'kugou': ('musicdl.modules.utils.kugouutils', None, 'MUSIC_QUALITIES',
-                  {'lossless': 3, 'exhigh': 5, 'standard': 6}),
-        'kuwo': ('musicdl.modules.sources.kuwo', 'KuwoMusicClient', 'MUSIC_QUALITIES',
-                 {'lossless': 0, 'exhigh': 1, 'standard': 1}),
-    }
-    _conf = _QUALITY_LIST_CONF.get(source)
-    _truncate_idx = _conf[3].get(quality) if _conf else None
-    _log.info(f'resolve_song_url: source={source}, 请求音质={quality}, 截断索引={_truncate_idx}')
-
-    # 预加载截断目标所在的模块/类
-    _quality_container = None
-    if _truncate_idx is not None and _conf is not None:
-        try:
-            _mod_path, _cls_name, _attr_name = _conf[0], _conf[1], _conf[2]
-            import importlib
-            _mod = importlib.import_module(_mod_path)
-            _quality_container = getattr(_mod, _cls_name) if _cls_name else _mod
-        except Exception:
-            _log.warning(f'resolve_song_url: 无法加载 {_conf[0]}.{_conf[1] or ""}，不截断')
-
-    # 低音质请求：截断音质列表让 musicdl 只尝试对应档位
-    # ★ 必须在 _parsewiththirdpartapis 之前截断，否则 thirdpartapis 可能返回
-    # 一个不在截断列表中的 quality（如 jymaster），后续 officialapiv1 的
-    # MUSIC_QUALITIES.index() 会因找不到该 quality 而抛 ValueError、
-    # 被 suppress 吞掉 → 最终返回 standard mp3
-    _ql = None
-    _ql_snapshot = None
-    _ql_is_tuple = False
-    if _truncate_idx is not None and _quality_container is not None:
-        _ql = getattr(_quality_container, _conf[2], None)
-        if _ql is not None:
-            import enum
-            if isinstance(_ql, enum.Enum):
-                _ql_snapshot = list(_ql.value)
-                _ql.value[:] = _ql.value[_truncate_idx:]
-            elif isinstance(_ql, tuple):
-                _ql_is_tuple = True
-                _ql_snapshot = _ql
-                setattr(_quality_container, _conf[2], _ql[_truncate_idx:])
-                _src_mod_map = {'kugou': 'musicdl.modules.sources.kugou'}
-                _src_path = _src_mod_map.get(source)
-                if _src_path:
-                    try:
-                        setattr(importlib.import_module(_src_path), _conf[2], _ql[_truncate_idx:])
-                    except Exception:
-                        pass
-            else:
-                _ql_snapshot = list(_ql)
-                _ql[:] = _ql[_truncate_idx:]
-
+    conf, container, ql, snapshot, is_tuple = _apply_truncation('qq', quality)
     try:
         with contextlib.redirect_stdout(sys.stderr):
             platform_client._initsession()
-            request_overrides = {}
             song_info = platform_client._parsewiththirdpartapis(
-                search_result=raw_search,
-                request_overrides=request_overrides,
+                search_result=raw, request_overrides={},
             )
-
-            try:
-                song_info = platform_client._parsewithofficialapiv1(
-                    search_result=raw_search,
-                    song_info_flac=song_info,
-                    lossless_quality_is_sufficient=_truncate_idx is None,
-                    lossless_quality_definitions={'flac', 'm4a', 'ogg', 'ape', 'wav'},
-                    request_overrides=request_overrides,
-                )
-            finally:
-                if _ql_snapshot is not None and _quality_container is not None:
-                    if isinstance(_ql, enum.Enum):
-                        _ql.value[:] = _ql_snapshot
-                    elif _ql_is_tuple:
-                        setattr(_quality_container, _conf[2], _ql_snapshot)
-                        # 恢复源模块的全局变量
-                        _src_mod_map = {'kugou': 'musicdl.modules.sources.kugou'}
-                        _src_path = _src_mod_map.get(source)
-                        if _src_path:
-                            try:
-                                setattr(importlib.import_module(_src_path), _conf[2], _ql_snapshot)
-                            except Exception:
-                                pass
-                    else:
-                        _ql[:] = _ql_snapshot
+            song_info = platform_client._parsewithofficialapiv1(
+                search_result=raw,
+                song_info_flac=song_info,
+                lossless_quality_is_sufficient=conf is None,
+                lossless_quality_definitions={'flac', 'ogg'},
+                request_overrides={},
+            )
     except Exception as e:
-        import logging
-        logging.getLogger(__name__).warning(f'resolve_song_url error for {source}:{song_id}: {e}')
-        return
+        logger.warning(f'resolve_qq error for {song_id}: {e}')
+        return None
     finally:
+        _restore_truncation(conf, container, ql, snapshot, is_tuple)
         _cleanup_output(client)
 
-    if song_info and song_info.download_url:
-        raw['download_url'] = _normalize_download_url(song_info.download_url)
-        raw['ext'] = song_info.ext or raw.get('ext', 'mp3')
-        raw['bitrate'] = song_info.bitrate or raw.get('bitrate', 0)
-        raw['file_size_bytes'] = song_info.file_size_bytes or raw.get('file_size_bytes', 0)
-        raw['lyric'] = song_info.lyric or raw.get('lyric', '')
-        raw['cover_url'] = song_info.cover_url or raw.get('cover_url', '')
-        # musicdl 解析器通常不填写 file_size_bytes，用 Range 请求获取实际 Content-Length
-        if not raw['file_size_bytes'] and raw['download_url']:
-            _url = raw['download_url']
-            try:
-                import requests as _req
-                import re as _re
-                r = _req.get(
-                    _url,
-                    headers={'Range': 'bytes=0-0', 'Referer': 'https://music.163.com'},
-                    timeout=10,
+    if not _is_valid_info(song_info):
+        return None
+    return _songinfo_to_resolved(song_info)
+
+
+def _songinfo_to_resolved(song_info) -> dict:
+    """musicdl SongInfo → resolved dict"""
+    return {
+        'download_url': _normalize_download_url(song_info.download_url),
+        'ext': song_info.ext or 'mp3',
+        'bitrate': song_info.bitrate or 0,
+        'file_size_bytes': song_info.file_size_bytes or 0,
+        'lyric': song_info.lyric or '',
+        'cover_url': song_info.cover_url or '',
+        'duration_s': song_info.duration_s or 0,
+    }
+
+
+# ==================== 网易：竞速（musicdl 第三方 vs cookie 官方 EAPI） ====================
+
+def _resolve_netease(raw: dict, song_id: str, quality: str,
+                     with_lyric: bool) -> Optional[dict]:
+    """网易竞速解析，返回 resolved dict 或 None
+
+    cookie 有效 → 竞速：
+      线程 A：musicdl 第三方源（音质截断），能拿 FLAC/hires 但源大量失效
+      线程 B：cookie 官方 EAPI（hires→lossless→exhigh→standard），稳定快速
+      两者都成功时取更大的文件；10s 内第三方未到货则用官方结果
+    cookie 无效 → 直接走 musicdl（第三方源 → 官方 v1 无 cookie 兜底）
+    """
+    import time as _time
+    from concurrent.futures import ThreadPoolExecutor
+
+    t_start = _time.time()
+    cookie_ok = netease_official.check_cookie()
+
+    def _run_thirdpart():
+        client = _get_client('netease')
+        platform_client = client.music_clients.get('NeteaseMusicClient') if client else None
+        if not platform_client:
+            return None
+        conf, container, ql, snapshot, is_tuple = _apply_truncation('netease', quality)
+        try:
+            with contextlib.redirect_stdout(sys.stderr):
+                platform_client._initsession()
+                return platform_client._parsewiththirdpartapis(
+                    search_result=raw, request_overrides={},
                 )
-                cr = r.headers.get('Content-Range') or r.headers.get('content-range', '')
-                m = _re.search(r'/(\d+)$', cr)
-                if m:
-                    raw['file_size_bytes'] = int(m.group(1))
-            except Exception:
-                pass
-        # 用实际解析后的 size/br 重建 quality_map
-        from .converter import _build_quality_map
-        raw['quality_map'] = _build_quality_map(raw['ext'], raw['file_size_bytes'], raw['bitrate'])
-        # 更新缓存
-        for cache_key, songs in list(_search_cache.items()):
-            if cache_key.startswith(f'{source}:'):
-                for i, s in enumerate(songs):
-                    if str(s.get('identifier', '')) == str(song_id):
-                        _search_cache[cache_key][i] = raw
-                        break
+        finally:
+            _restore_truncation(conf, container, ql, snapshot, is_tuple)
+            _cleanup_output(client)
+
+    def _run_thirdpart_safe():
+        try:
+            return _run_thirdpart()
+        except Exception as e:
+            logger.warning(f'resolve_netease thirdpart error for {song_id}: {e}')
+            return None
+
+    pool = ThreadPoolExecutor(max_workers=2)
+    f_tp = pool.submit(_run_thirdpart_safe)
+    f_official = pool.submit(netease_official.get_song, song_id, quality, raw, with_lyric) if cookie_ok else None
+
+    # 等第三方（最多 10s，超时放弃）
+    tp_resolved = None
+    try:
+        song_info = f_tp.result(timeout=10)
+    except Exception:
+        song_info = None
+    if _is_valid_info(song_info):
+        tp_resolved = _songinfo_to_resolved(song_info)
+    tp_elapsed = _time.time() - t_start
+
+    # 第三方失败且 cookie 无效 → musicdl 官方 v1 兜底（无 cookie，通常 exhigh mp3）
+    if not tp_resolved and not cookie_ok:
+        try:
+            client = _get_client('netease')
+            platform_client = client.music_clients.get('NeteaseMusicClient') if client else None
+            if platform_client:
+                with contextlib.redirect_stdout(sys.stderr):
+                    song_info = platform_client._parsewithofficialapiv1(
+                        search_result=raw,
+                        song_info_flac=None,
+                        lossless_quality_is_sufficient=True,
+                        lossless_quality_definitions={'flac', 'm4a', 'ogg', 'ape', 'wav'},
+                        request_overrides={},
+                    )
+                if _is_valid_info(song_info):
+                    tp_resolved = _songinfo_to_resolved(song_info)
+        except Exception as e:
+            logger.warning(f'resolve_netease official-v1 fallback error: {e}')
+
+    # 等官方竞速结果（官方通常 1-3s；最多再等 4s）
+    official_info = None
+    if f_official is not None:
+        try:
+            official_info = f_official.result(timeout=4)
+        except Exception:
+            official_info = None
+    pool.shutdown(wait=False)
+    logger.info(
+        f'竞速结果 netease/{song_id}: cookie={"有效" if cookie_ok else "无效"} '
+        f'第三方={tp_elapsed:.1f}s ({"有效" if tp_resolved else "无效/超时"}) '
+        f'官方={_time.time()-t_start:.1f}s ({"有效" if official_info else "无效"})'
+    )
+
+    # 选择：两者有效比文件大小，取更大；只有一方有效用该方
+    if tp_resolved and official_info:
+        tp_size = tp_resolved.get('file_size_bytes', 0) or 0
+        off_size = official_info.get('size', 0) or 0
+        chosen = 'thirdpart' if tp_size >= off_size else 'official'
+    elif tp_resolved:
+        chosen = 'thirdpart'
+    elif official_info:
+        chosen = 'official'
+    else:
+        return None
+
+    if chosen == 'thirdpart':
+        return tp_resolved
+    # 官方结果本身就是完整的 /song 格式，转成 resolved
+    return {
+        'download_url': official_info['url'],
+        'ext': official_info.get('fileType', 'mp3'),
+        'bitrate': 0,
+        'file_size_bytes': official_info.get('size', 0) or 0,
+        'lyric': official_info.get('lyric', '') or '',
+        'cover_url': official_info.get('picUrl', ''),
+        'duration_s': (official_info.get('duration', 0) or 0) / 1000,
+        '_level': official_info.get('level', quality),
+        '_requested_level': official_info.get('requested_level', quality),
+        '_level_fallback': official_info.get('level_fallback', False),
+        '_api_source': official_info.get('api_source', 'cookie_official_eapi'),
+    }
 
 
-def _find_in_cache(song_id: str, source: str, keyword: str = '') -> Optional[dict]:
-    """在缓存中查找歌曲"""
-    if keyword:
-        cache_key = f'{source}:{keyword}'
-        if cache_key in _search_cache:
-            for s in _search_cache[cache_key]:
-                if str(s.get('identifier', '')) == str(song_id):
-                    return s
+# ==================== 公开接口 ====================
 
-    for cache_key, songs in _search_cache.items():
-        if cache_key.startswith(f'{source}:'):
-            for s in songs:
-                if str(s.get('identifier', '')) == str(song_id):
-                    return s
+def get_song(song_id: str, source: str, quality: str = 'lossless',
+             raw: Optional[dict] = None, with_lyric: bool = True) -> Optional[dict]:
+    """获取单曲播放/下载信息
 
-    if keyword != song_id:
-        raw = _do_search(song_id, source)
-        if raw:
-            cache_key = f'{source}:{song_id}'
-            _search_cache[cache_key] = raw
-            for s in raw:
-                if str(s.get('identifier', '')) == str(song_id):
-                    return s
-            return raw[0]
+    raw: native 平台搜索结果（search 阶段缓存传入；miss 时调详情接口重建）
+    返回 /song 接口格式，完全失败返回 None
+    """
+    if source not in PLATFORM_MAP:
+        return None
 
-    return None
+    if not isinstance(raw, dict) or not raw:
+        raw = _rebuild_raw(source, song_id)
+        if not raw:
+            logger.warning(f'[{source}] {song_id} raw 重建失败（详情接口无结果）')
+            return None
+
+    # raw 已解析过（缓存命中）直接用
+    resolved = raw.get('_resolved')
+    official_from_cache = bool(resolved and resolved.get('_api_source'))
+    if not resolved:
+        if source == 'netease':
+            resolved = _resolve_netease(raw, song_id, quality, with_lyric)
+        else:
+            resolved = _resolve_qq(raw, song_id, quality)
+        if resolved:
+            raw['_resolved'] = resolved
+    if not resolved or not resolved.get('download_url'):
+        return None
+
+    # 用 URL 后缀修正 ext（部分源声明 flac 但实际返 mp3）
+    ext = resolved.get('ext', 'mp3') or 'mp3'
+    url = resolved['download_url']
+    url_ext = Path(urlparse(url).path).suffix.lstrip('.').lower()
+    if url_ext in ('mp3', 'm4a', 'ogg', 'opus') and ext in ('flac', 'ape', 'wav'):
+        ext = url_ext
+
+    # 实际音质：官方线以接口返回 level 为准；第三方线按 ext 修正
+    if resolved.get('_level'):
+        level = resolved['_level']
+        level_fallback = resolved.get('_level_fallback', False)
+        api_source = resolved.get('_api_source', 'cookie_official_eapi')
+    else:
+        level = quality
+        _EXT_MAX_LEVEL = {'mp3': 'exhigh', 'm4a': 'exhigh', 'ogg': 'exhigh', 'opus': 'exhigh'}
+        if ext in _EXT_MAX_LEVEL and quality in ('hires', 'lossless'):
+            level = 'exhigh'
+        level_fallback = level != quality
+        api_source = 'musicdl'
+    if official_from_cache:
+        api_source = resolved.get('_api_source', api_source)
+
+    return {
+        'id': str(song_id),
+        'name': raw.get('name') or raw.get('title') or raw.get('songname') or '',
+        'artist': _artists_str(source, raw),
+        'artists': _artists_str(source, raw),
+        'album': _album_str(source, raw),
+        'picUrl': _cover_url(source, raw) or resolved.get('cover_url', ''),
+        'duration': int(float(raw.get('dt') or 0)) or int(float(raw.get('interval') or 0)) * 1000,
+        'url': url,
+        'level': level,
+        'requested_level': quality,
+        'level_fallback': level_fallback,
+        'fileType': ext,
+        'source': source,
+        'api_source': api_source,
+        'available': True,
+        'lyric': resolved.get('lyric', '') or '',
+        'size': resolved.get('file_size_bytes', 0) or 0,
+        'bitrate': resolved.get('bitrate', 0) or 0,
+    }
+
+
+def _artists_str(source: str, raw: dict) -> str:
+    if source == 'netease':
+        return ', '.join(a.get('name', '') for a in (raw.get('ar') or []) if isinstance(a, dict))
+    return ', '.join(s.get('name', '') for s in (raw.get('singer') or []) if isinstance(s, dict))
+
+
+def _album_str(source: str, raw: dict) -> str:
+    if source == 'netease':
+        return (raw.get('al') or {}).get('name', '') or ''
+    return (raw.get('album') or {}).get('title', '') or raw.get('albumname', '') or ''
+
+
+def _cover_url(source: str, raw: dict) -> str:
+    if source == 'netease':
+        return (raw.get('al') or {}).get('picUrl', '') or ''
+    album_mid = (raw.get('album') or {}).get('mid', '') or raw.get('albummid', '')
+    return f'https://y.gtimg.cn/music/photo_new/T002R800x800M000{album_mid}.jpg' if album_mid else ''

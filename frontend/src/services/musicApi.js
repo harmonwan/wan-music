@@ -199,7 +199,6 @@ export const parseMusicInfo = async (track, quality = 'lossless') => {
     level: quality,
     source: platform,
     qualityMap: qualityMap || undefined,
-    line: settings.musicLine ?? 0
   })
   if (!result?.success) throw new Error(result?.error || result?.message || '获取歌曲信息失败')
   if (!result.data) throw new Error('未找到歌曲详情')
@@ -259,71 +258,7 @@ const mapSearchSong = (song) => ({
 })
 
 /**
- * SSE 流式搜索（线路二 musicdl 专用）
- * 通过 EventSource 逐条接收搜索结果，收集完成后 resolve
- */
-const streamSearch = (keyword, source, timeout = 20, quality = 'lossless') => {
-  return new Promise((resolve, reject) => {
-    const url = `/search/sse?keyword=${encodeURIComponent(keyword)}&source=${encodeURIComponent(source)}&timeout=${timeout}&quality=${encodeURIComponent(quality)}`
-    const es = new EventSource(url)
-    const items = []
-
-    es.addEventListener('result', (e) => {
-      try {
-        const data = JSON.parse(e.data)
-        if (data.song) {
-          items.push(mapSearchSong(data.song))
-        }
-      } catch { /* skip malformed */ }
-    })
-
-    es.addEventListener('done', (e) => {
-      es.close()
-      resolve({
-        success: true,
-        data: items,
-        type: 'song',
-        detail: null,
-        error: '',
-        fromCache: false,
-      })
-    })
-
-    es.addEventListener('error', () => {
-      es.close()
-      // 区分后端未启动 vs 其他错误：探 /health 判断后端状态
-      const ctrl = new AbortController()
-      const timer = setTimeout(() => ctrl.abort(), 5000)
-      fetch('/health', { method: 'GET', signal: ctrl.signal })
-        .then(r => {
-          clearTimeout(timer)
-          reject(new Error(r.ok
-            ? '流式搜索连接失败，后端服务异常'
-            : '后端服务未就绪，请先启动音乐服务后刷新页面'))
-        })
-        .catch(() => {
-          clearTimeout(timer)
-          reject(new Error('后端服务未就绪，请先启动音乐服务后刷新页面'))
-        })
-    })
-
-    // 安全兜底：timeout + 5s 后如果还没 done 就强制结束
-    setTimeout(() => {
-      es.close()
-      resolve({
-        success: true,
-        data: items,
-        type: 'song',
-        detail: null,
-        error: '',
-        fromCache: false,
-      })
-    }, (timeout + 5) * 1000)
-  })
-}
-
-/**
- * 统一搜索（仅搜歌曲）
+ * 统一搜索（仅搜歌曲，官方公开 API 直连）
  * @param {string} keyword 关键词或 URL
  * @param {Array<string>} sources 数据源列表（仅第一个生效）
  */
@@ -333,19 +268,8 @@ export const unifiedSearch = async (keyword, sources = [getCurrentDataSource()],
     const cached = getCachedSearch(keyword, source)
     if (cached) return { success: true, data: cached, fromCache: true }
 
-    // line=1 走 SSE 流式搜索（musicdl），20s 超时
-    const line = settings.musicLine ?? 0
-    if (line === 1) {
-      const q = quality || settings.selectedQuality || 'lossless'
-      const result = await streamSearch(keyword, source, 20, q)
-      if (result?.data?.length) {
-        setCachedSearch(keyword, source, result.data)
-      }
-      return result
-    }
-
     const q = quality || settings.selectedQuality || 'lossless'
-    const result = await postJson('/search', { keyword, source, limit: 50, line, quality: q }, 120000)
+    const result = await postJson('/search', { keyword, source, limit: 50, quality: q }, 120000)
     if (!result?.success) {
       return { success: false, error: result?.error || result?.message || '搜索失败' }
     }
@@ -373,7 +297,7 @@ export const startBatchTask = async (items, name = 'songs', opts = {}) => {
   const resp = await fetchWithTimeout('/download/batch/start', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ items, name, settings: opts, line: settings.musicLine ?? 0 })
+    body: JSON.stringify({ items, name, settings: opts })
   }, 10000)
   if (!resp.ok) {
     let msg = '启动批量下载失败'

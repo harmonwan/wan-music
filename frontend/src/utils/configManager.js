@@ -10,7 +10,8 @@
 import { ref } from 'vue'
 import { getConfig } from '../services/musicApi.js'
 
-const CACHE_KEY = 'wan-music-config-cache'
+// v2：2 平台重构（删酷狗/酷我/网易自用版）；改 key 使旧缓存自动失效
+const CACHE_KEY = 'wan-music-config-cache-v2'
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 
 // 响应式配置对象（应用启动后由 loadConfig 填充）
@@ -24,8 +25,6 @@ const FALLBACK = {
   platforms: [
     { id: 'netease', name: '网易云音乐', color: '#e72d2c', description: '网易云音乐平台' },
     { id: 'qq', name: 'QQ音乐', color: '#31c27c', description: 'QQ音乐平台' },
-    { id: 'kugou', name: '酷狗音乐', color: '#2a8eff', description: '酷狗音乐平台' },
-    { id: 'kuwo', name: '酷我音乐', color: '#ff6600', description: '酷我音乐平台' },
   ],
   qualities: [
     { value: 'jymaster', label: '超清母带', description: 'FLAC 24bit/96kHz', priority: 1, format: 'FLAC 24bit/96kHz' },
@@ -45,9 +44,7 @@ const FALLBACK = {
   ],
   platform_quality_support: {
     netease: { max_quality: 'hires', fallback_chain: ['hires', 'lossless', 'exhigh', 'standard'] },
-    qq: { max_quality: 'exhigh', fallback_chain: ['exhigh', 'standard'] },
-    kugou: { max_quality: 'lossless', fallback_chain: ['lossless', 'exhigh', 'standard'] },
-    kuwo: { max_quality: 'lossless', fallback_chain: ['lossless', 'exhigh', 'standard'] },
+    qq: { max_quality: 'lossless', fallback_chain: ['lossless', 'exhigh', 'standard'] },
   },
 }
 

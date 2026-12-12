@@ -4,7 +4,7 @@
       <a-layout-content class="app-main">
         <div class="hero-header">
           <h1 class="hero-title">Wan Music - 多平台音乐下载</h1>
-          <p class="hero-subtitle">支持网易云 / QQ 音乐 / 酷狗 / 酷我，搜索歌曲，解析真实下载地址。</p>
+          <p class="hero-subtitle">支持网易云音乐 / QQ音乐，搜索歌曲，解析真实下载地址。</p>
         </div>
 
         <SearchContainer
