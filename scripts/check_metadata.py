@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """批量检查音频文件元数据
 
-扫描指定目录下的所有音频文件，检查元数据是否完整。
+扫描指定目录下所有歌手子目录里的音频文件，检查元数据是否完整。
 支持格式: MP3, FLAC, M4A/MP4
 """
 import os
@@ -19,7 +19,6 @@ from mutagen.mp4 import MP4
 # 配置
 # ============================================================
 SCAN_DIR = '/Volumes/资源库/音乐/歌曲'
-SKIP_DIRS = {'歌单原曲'}
 SUPPORTED_EXTENSIONS = {'.mp3', '.flac', '.m4a', '.mp4'}
 
 # 后端写入的元数据字段（完整才算合格）
@@ -376,22 +375,26 @@ def print_summary(results: dict, total_files: int):
                 print(f'       错误: {err}')
 
 
-def scan_directory(scan_dir: str, skip_dirs: set) -> list:
-    """递归扫描目录，返回音频文件路径列表"""
+def scan_directory(scan_dir: str) -> list:
+    """递归扫描目录下所有歌手子目录里的音频文件
+
+    SCAN_DIR 下的每一个直接子目录都被视作一个歌手目录，全部递归扫描。
+    """
     audio_files = []
     scan_dir = os.path.abspath(scan_dir)
-    skip_abs = {os.path.abspath(os.path.join(scan_dir, d)) for d in skip_dirs}
 
-    for root, dirs, files in os.walk(scan_dir):
-        # 跳过指定目录
-        root_abs = os.path.abspath(root)
-        if any(root_abs == s or root_abs.startswith(s + os.sep) for s in skip_abs):
+    if not os.path.isdir(scan_dir):
+        return audio_files
+
+    for entry in sorted(os.listdir(scan_dir)):
+        path = os.path.join(scan_dir, entry)
+        if not os.path.isdir(path) or entry.startswith('.'):
             continue
-
-        for f in sorted(files):
-            ext = Path(f).suffix.lower()
-            if ext in SUPPORTED_EXTENSIONS:
-                audio_files.append(os.path.join(root, f))
+        for root, dirs, files in os.walk(path):
+            for f in sorted(files):
+                ext = Path(f).suffix.lower()
+                if ext in SUPPORTED_EXTENSIONS:
+                    audio_files.append(os.path.join(root, f))
 
     return audio_files
 
@@ -418,6 +421,9 @@ def print_top_files(reports: list, n: int = 10, label: str = '', ascending: bool
             print(f'        缺失: {", ".join(r.missing_fields)}')
 
 
+# ============================================================
+# 主流程
+# ============================================================
 def main():
     scan_dir = SCAN_DIR
     if len(sys.argv) > 1:
@@ -429,11 +435,10 @@ def main():
         sys.exit(1)
 
     print(f'扫描目录: {scan_dir}')
-    print(f'跳过目录: {", ".join(SKIP_DIRS)}')
     print(f'支持格式: {", ".join(SUPPORTED_EXTENSIONS)}')
     print(f'正在扫描...')
 
-    audio_files = scan_directory(scan_dir, SKIP_DIRS)
+    audio_files = scan_directory(scan_dir)
     print(f'找到 {len(audio_files)} 个音频文件')
 
     if not audio_files:
