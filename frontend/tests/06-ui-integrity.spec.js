@@ -76,7 +76,7 @@ test('UI - 搜索结果无横向溢出', async ({ context }) => {
 test('UI - footer 可见且包含版权信息', async ({ context }) => {
   const { page } = await createInstrumentedPage(context)
   await page.goto('/')
-  await expect(page.locator('footer')).toContainText('Wan Music')
+  await expect(page.locator('footer.footer-container')).toContainText('Wan Music')
 })
 
 test('UI - 历史记录功能', async ({ context }) => {
