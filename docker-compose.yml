@@ -10,7 +10,7 @@
 
 services:
   wan-music:
-    image: ghcr.io/harmonwan/wan-music:1.5.0
+    image: ghcr.io/harmonwan/wan-music:1.5.1
     container_name: wan-music
     restart: always
     user: "1000:1000"                   # 与镜像内 wanmusic 用户对齐
