@@ -76,7 +76,7 @@ def search():
 
     接受参数：
       - keyword: 搜索内容（关键词或 URL）
-      - source: 平台（netease/qq/netease_self）
+      - source: 平台（netease/qq）
       - limit: 返回数量（默认 50）
     """
     try:
@@ -107,7 +107,7 @@ def get_song_info():
     请求体（JSON 或 form）：
         - url: 完整的歌曲链接（由后端解析出 id 和 source）
         - id 或 ids: 歌曲 ID（需配合 source 使用）
-        - source: 平台（netease/qq/netease_self），不传则从 URL 推断
+        - source: 平台（netease/qq），不传则从 URL 推断
         - level: 音质，默认 lossless
     """
     payload = request.get_json(silent=True) or request.form.to_dict()

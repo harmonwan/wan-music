@@ -5,10 +5,10 @@
 ## 覆盖范围
 
 - **01-smoke** — 页面加载、关键 UI 元素
-- **02-search** — 4 平台 × 3 音质 = 12 个组合的搜索功能矩阵
+- **02-search** — netease / qq 平台搜索功能矩阵
 - **03-play** — 播放、单曲播放、切歌、歌词跳转
 - **04-download** — 单曲下载、批量下载、队列抽屉
-- **05-settings** — 设置面板（音质/线路/命名/元数据/缓存）
+- **05-settings** — 设置面板（音质/命名/元数据）
 - **06-ui-integrity** — 响应式（手机/平板/桌面）、footer、历史记录
 - **07-console-errors** — console error、API 4xx/5xx、ERR_EMPTY_RESPONSE 监控
 

@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
   const proxyTarget = `http://localhost:${BACKEND_PORT}`
 
   const ssePaths = ['/download/batch/progress']
-  const normalPaths = ['/search', '/song', '/lyric', '/playlist', '/download', '/image', '/api', '/health', '/platforms', '/config']
+  const normalPaths = ['/search', '/song', '/lyric', '/download', '/image', '/api', '/health', '/platforms', '/config']
 
   const buildProxy = () => {
     const buildOpts = (isSSE) => ({

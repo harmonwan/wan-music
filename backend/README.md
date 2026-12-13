@@ -99,24 +99,26 @@ curl http://localhost:5005/platforms
 **`POST /search`**
 
 支持两种模式：
-- **关键词搜索**：搜歌曲/歌单（`type` 控制）
-- **URL 解析**：粘贴歌曲/歌单链接直接获取详情
+- **关键词搜索**：仅搜歌曲
+- **URL 解析**：粘贴歌曲或歌单链接直接获取详情
+
+> **歌单支持范围**：全站仅搜索模块支持歌单，且**仅限 URL 解析**（传歌单链接）。
+> 关键词搜歌单、独立 /playlist 接口均已移除；`/song`、`/lyric`、下载接口仅处理单曲。
 
 **请求参数**（JSON）：
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 |------|------|------|--------|------|
-| keyword | string | 是 | - | 搜索关键词 或 完整 URL |
-| type | int | 否 | 0 | 0=全部 / 1=歌曲 / 2=歌单（仅关键词搜索生效） |
+| keyword | string | 是 | - | 搜索关键词 或 完整 URL（歌曲/歌单） |
 | source | string | 否 | null | 平台过滤，null=全部 |
 | quality | string | 否 | lossless | 音质偏好 |
-| limit | int | 否 | 50 | 返回数量 |
+| limit | int | 否 | 50 | 返回数量（仅关键词搜索生效） |
 
-**响应 data**：
+**响应 data**（关键词搜索，type="song"）：
 
 ```json
 {
-  "type": 1,
+  "type": "song",
   "data": [
     {
       "_type": "song",
@@ -133,8 +135,24 @@ curl http://localhost:5005/platforms
 }
 ```
 
-**warnings**：
-- `playlist_search_unsupported`：当前平台不支持搜索歌单
+**响应 data**（歌单 URL 解析，type="playlist"）：
+
+```json
+{
+  "type": "playlist",
+  "data": [ /* 曲目列表，结构与上面单曲元素相同 */ ],
+  "detail": {
+    "name": "歌单名",
+    "creator": "创建者",
+    "cover": "https://...",
+    "trackCount": 50
+  },
+  "warnings": []
+}
+```
+
+> 部分歌单（已下架 / 隐私 / 官方限制）可能返回 `trackCount` 正常但 `data` 为空，
+> 这是平台官方接口的数据限制，不是解析失败。
 
 ### 4. 获取歌曲信息
 
@@ -174,83 +192,29 @@ curl http://localhost:5005/platforms
 }
 ```
 
-`available=false` 表示该歌曲因版权问题无法播放。
+`available=false` 表示该歌曲因版权问题无法播放。**仅支持歌曲，不支持歌单链接**。
 
 #### 4.1 完整响应字段
 
-实际后端返回的字段比上面的简版示例更多，常见字段如下：
-
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `id` / `name` / `artists` / `album` / `picUrl` / `duration` | 基础 | 来自 search 阶段（歌名/歌手/专辑/封面/时长，ms） |
+| `id` / `name` / `artist` / `album` / `cover` / `duration` | 基础 | 歌名/歌手/专辑/封面/时长（ms） |
 | `url` | string | 可下载的音频 URL |
 | `level` | string | **实际**拿到的音质（可能与请求音质不同） |
-| `level_name` / `level_format` | string | 音质的展示名和格式描述（前端展示用） |
-| `requested_quality` | string | 仅当降级/升级时存在，等于用户请求的音质 |
+| `requested_level` | string | 用户请求的音质（`level` 参数原值） |
 | `level_fallback` | bool | 仅当降级时为 true（实际音质 < 请求音质） |
-| `level_upgrade` | bool | 仅当升级时为 true（实际音质 > 请求音质） |
+| `fileType` | string | 文件类型（mp3 / flac / m4a） |
+| `size` | int | 文件大小（字节） |
+| `source` | string | 平台（netease / qq） |
+| `api_source` | string | URL 数据来源（`cookie_official_eapi` / `musicdl` 等，调试用） |
+| `available` | bool | 是否可播放 |
 | `lyric` | string | LRC 歌词 |
-| `qualityMap` | object | **精简版**音质映射（见下） |
-| `api_source` | object | 各字段来自哪个数据源 `{url, info, lyric}`（调试用） |
-| `mismatch_warning` | string | 仅当 lyric 与 audio 版本不一致时存在（见下） |
 
-#### 4.2 qualityMap 精简格式
+#### 4.2 qualityMap 入参（可选）
 
-后端**不再**传完整 qualityMap（hires/lossless/exhigh/standard 全部音质 + size）。
-只传 `requested`（用户请求的音质）和 `actual`（实际拿到的音质）两项：
-
-```json
-{
-  "qualityMap": {
-    "requested": {
-      "quality": "hires",
-      "size": 90000000,
-      "br": 9000
-    },
-    "actual": {
-      "quality": "lossless",
-      "size": 30000000,
-      "br": 1411
-    }
-  }
-}
-```
-
-- `requested.quality` 等于请求参数里的 `level`
-- `actual.quality` 等于响应里的 `level`（降级/升级时不同）
-- `size` 单位字节，`br` 单位 kbps
-- 前端展示 "用户选了 hires，实际给了 lossless" 时直接对比这两个字段
-
-### 5. 获取歌单详情
-
-**`POST /playlist`**
-
-支持**传链接**（推荐）或**传 ID**。
-
-**请求参数**（`application/x-www-form-urlencoded`）：
-
-| 参数 | 类型 | 必填 | 说明 |
-|------|------|------|------|
-| url | string | 否 | 完整歌单链接（推荐） |
-| id | string | 否 | 歌单 ID |
-| source | string | 否 | 平台（不传则从 URL 推断） |
-
-**响应 data.playlist**：
-
-```json
-{
-  "id": "456",
-  "name": "华语流行金曲",
-  "cover": "https://...",
-  "description": "...",
-  "trackCount": 50,
-  "playCount": 1234567,
-  "source": "netease",
-  "tracks": [
-    { "id": "1", "name": "歌曲1", "artists": "歌手1", "album": "专辑1", "duration": 245000 }
-  ]
-}
-```
+`qualityMap` 是**请求参数**（非响应字段）：把搜索阶段拿到的各音质 `{quality: {br, size}}`
+映射传回后端，供其选择实际可用的最佳音质。允许传 dict 或 JSON 字符串，缺省时后端直接
+按 `level` 请求。
 
 ### 5. 批量下载（异步 + SSE 进度）
 
@@ -332,7 +296,7 @@ status 取值：`running` / `done` / `error` / `cancelled`
 | 方法 | 用途 | 接口 |
 |------|------|------|
 | GET | 只读 + 文件下载（浏览器要求） | `/health`, `/download/batch/list`, `/download/batch/progress`, `/download/batch/file` |
-| POST | 复杂请求体 / 表单 | `/search`, `/song`, `/playlist`, `/download/batch/start` |
+| POST | 复杂请求体 / 表单 | `/search`, `/song`, `/lyric`, `/download/batch/start` |
 | DELETE | 资源删除 | `/download/batch/<task_id>` |
 
 

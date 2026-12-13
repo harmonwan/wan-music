@@ -8,16 +8,15 @@
 
 ## ✨ 特性
 
-- 🎵 **多平台支持**：网易云音乐、QQ音乐、酷狗音乐、酷我音乐
-- 🔌 **双线路解析**：项目自研 chain + musicdl 库，按歌曲自动 fallback
-- 🔍 **歌曲/歌单搜索**：跨平台统一搜索接口（含 SSE 流式返回）
-- 🎚️ **智能音质降级**：hires → lossless → exhigh → standard，失败时自动尝试下一档
+- 🎵 **多平台支持**：网易云音乐、QQ音乐
+- 🔌 **官方 API 直连**：搜索/歌词走官方公开接口，网易云取 URL 支持 cookie 官方 EAPI 与 musicdl 竞速
+- 🔍 **搜索 + 歌单解析**：跨平台统一搜索；歌单仅支持粘贴链接解析（搜索模块独有）
+- 🎚️ **智能音质匹配**：9 档音质（standard → jymaster），按可用音质自动匹配
 - ⬇️ **批量下载**：自动写入 ID3 标签（标题、歌手、专辑、歌词、封面）
 - 📊 **任务进度 SSE**：批量任务实时推送进度
-- 🛡️ **详细失败信息**：下载失败时透传降级链、尝试源、可用音质给前端
 - 🐳 **一键部署**：单一 Docker 镜像（含前后端）
 - 🎨 **现代 Web UI**：Vue 3 + Vite + Ant Design Vue
-- ✅ **E2E 测试覆盖**：Playwright 自动化测试覆盖 2 线路 × 4 平台 × 3 音质 = 24 搜索组合
+- ✅ **E2E 测试覆盖**：Playwright 自动化 UI 测试
 
 ## 📸 预览
 
@@ -98,14 +97,7 @@ cd frontend
 npm install
 npx playwright install chromium        # 首次需要
 
-# 32 个测试覆盖：
-#   01 烟雾（1）
-#   02 搜索矩阵（2 线路 × 4 平台 × 3 音质 = 24）
-#   03 播放（2）
-#   04 下载（3：4 平台单首 + 批量 + 抽屉）
-#   05 设置（1）
-#   06 响应式（1）
-#   08 保存按钮专项（1：验证 download 事件 + 任务清理）
+# 覆盖：烟雾 / 搜索（netease + qq）/ 播放 / 下载 / 设置 / 响应式
 node tests/quick-run.cjs
 
 # 日志输出：tests/report/quick-run.log
@@ -116,9 +108,9 @@ node tests/quick-run.cjs
 
 ```bash
 cd frontend
-npm run test                           # 全部 7 个 spec 文件
-npm run test:headed                    # 带浏览器界面
-npm run test -- tests/02-search.spec.js  # 单个文件
+npx playwright test                    # 全部 spec 文件
+npx playwright test --headed           # 带浏览器界面
+npx playwright test tests/02-search.spec.js  # 单个文件
 ```
 
 > 测试套件要求：后端 (5005) + 前端 (5175) 同时运行。详细说明见 [frontend/tests/README.md](frontend/tests/README.md)。
@@ -127,33 +119,37 @@ npm run test -- tests/02-search.spec.js  # 单个文件
 
 | 端点 | 方法 | 说明 |
 |------|------|------|
-| `/health` | GET | 健康检查 |
-| `/search` | POST | 统一搜索（type=0 全部 / 1 歌曲 / 2 歌单） |
-| `/search/stream` | POST (SSE) | 流式搜索（边搜边返回，musicdl 线路） |
-| `/song` | POST | 获取歌曲详情 + 下载链接（含音质降级） |
-| `/playlist` | POST | 获取歌单详情 |
-| `/download` | GET | 单曲下载（流式） |
+| `/health` | GET | 健康检查（含网易云 cookie 状态） |
+| `/search` | POST | 统一搜索：关键词搜歌曲 / URL 解析歌曲和歌单 |
+| `/song` | POST | 单曲详情 + 播放/下载链接 + 歌词 |
+| `/lyric` | POST | 单曲歌词（LRC） |
+| `/platforms` | GET | 平台元数据（前端动态渲染） |
+| `/config` | GET | 音质/命名格式等配置 |
+| `/image` | GET | 封面图代理 |
 | `/download/batch/start` | POST | 启动批量下载任务 |
 | `/download/batch/progress` | GET (SSE) | 批量任务进度推送 |
 | `/download/batch/list` | GET | 所有任务列表 |
-| `/download/batch/{id}` | DELETE | 删除任务 |
+| `/download/batch/file/{id}` | GET | 获取任务产物（音频/ZIP） |
+| `/download/batch/{id}` | DELETE | 取消/删除任务 |
+
+> 歌单仅搜索模块支持（URL 解析）；`/song`、`/lyric` 仅处理单曲。
 
 详细文档：[backend/README.md](backend/README.md)
 
 ### 失败错误信息示例
 
-下载失败时，错误信息不再笼统的"可能因版权问题"，而是给出**降级链 + 尝试源 + 平台/线路**：
+下载失败时，错误信息不再笼统的"可能因版权问题"，而是给出**尝试源 + 平台**：
 
 ```
 降级链: 无损→...→标准（3档均失败） | [无损] 源A | [极高] 源B | [标准] 源C
-| 该歌曲可用音质: 无损/极高/标准 | 平台=qq 线路=0
+| 该歌曲可用音质: 无损/极高/标准 | 平台=qq
 ```
 
 ## 🛠️ 技术栈
 
-**后端**：Python 3.11 · Flask 3 · Gunicorn · Mutagen · Requests · curl_cffi · musicdl 2.13
-**前端**：Vue 3 · Vite 5 · Pinia · Ant Design Vue 4 · Axios
-**测试**：Playwright 1.61（chromium, 1366×900, headless）
+**后端**：Python 3.11 · Flask 3 · Gunicorn · Mutagen · Requests · musicdl 2.14
+**前端**：Vue 3 · Vite 5 · Ant Design Vue 4 · 原生 fetch
+**测试**：Playwright（chromium, headless）
 **部署**：Docker · Docker Compose · GitHub Actions
 
 ## 📦 版本发布
