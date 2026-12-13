@@ -33,7 +33,7 @@
           <div class="footer-content">
             <p class="footer-text">© 2026 Wan Music. All rights reserved.</p>
             <p class="footer-text">开源项目 | 仅供学习</p>
-            <p class="footer-text">Version 1.4.0 · 构建时间: 2026.6.28</p>
+            <p class="footer-text">Version {{ appVersion }} · 构建时间: {{ buildTime }}</p>
           </div>
         </footer>
       </a-layout-footer>
@@ -59,6 +59,10 @@ import { initThemeFromLocalStorage, DEFAULT_THEME_COLOR, loadSettings, loadConfi
 import { downloadQueueStore as queueStore } from './stores/downloadQueue.js'
 
 const showSettingsDialog = ref(false)
+
+// 版本与构建时间由 vite.config.js define 注入（版本取 package.json，构建时间取启动/构建时刻）
+const appVersion = __APP_VERSION__
+const buildTime = __BUILD_TIME__
 const searchContainerRef = ref(null)
 const currentSong = ref(null)
 const currentSource = ref(localStorage.getItem('wan-music-selected-data-source') || 'netease')

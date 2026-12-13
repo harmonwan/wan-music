@@ -1,6 +1,11 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import path from 'path'
+import { createRequire } from 'node:module'
+
+const require = createRequire(import.meta.url)
+const pkgVersion = require('./package.json').version
+const buildTime = new Date().toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
 
 // 端口硬编码（无需配置文件）
 const DEV_PORT = 5175
@@ -54,6 +59,11 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [vue()],
+    // 注入版本号（package.json）与构建时间，footer 动态展示
+    define: {
+      __APP_VERSION__: JSON.stringify(pkgVersion),
+      __BUILD_TIME__: JSON.stringify(buildTime),
+    },
     resolve: { alias: { '@': path.resolve(__dirname, './src') } },
     server: {
       host: '0.0.0.0',
