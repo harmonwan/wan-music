@@ -8,7 +8,7 @@
 
 | 环境 | 端口 | 配置 |
 |------|------|------|
-| dev（Flask dev server） | 5005 | `config.json: backend.devBackendPort` |
+| dev（Flask dev server） | 5005 | 硬编码（`utils.resolve_port`，可用环境变量 `PORT` 覆盖） |
 | prod（Docker / gunicorn） | 6005 | Dockerfile `gunicorn -b` 硬编码 |
 
 ---
@@ -44,8 +44,6 @@
 |-------|------|
 | `netease` | 网易云（支持搜索歌曲/歌单、下载，需 cookie 解锁 VIP 音质） |
 | `qq` | QQ音乐（支持搜索歌曲/歌单、下载） |
-| `kugou` | 酷狗（支持搜索歌曲、下载） |
-| `kuwo` | 酷我（支持搜索歌曲、下载） |
 
 ### 音质等级
 
@@ -58,6 +56,7 @@
 | `sky` | 沉浸环绕声 |
 | `jyeffect` | 高清臻音 |
 | `jymaster` | 超清母带 |
+| `jysurround` | 超清环绕声 |
 | `dolby` | 杜比全景声 |
 
 ---
@@ -221,18 +220,6 @@ curl http://localhost:5005/platforms
 - `actual.quality` 等于响应里的 `level`（降级/升级时不同）
 - `size` 单位字节，`br` 单位 kbps
 - 前端展示 "用户选了 hires，实际给了 lossless" 时直接对比这两个字段
-
-#### 4.3 url/lyric 同源策略
-
-为避免"音频来自 A 源、歌词来自 B 源"导致的**版本错配**（Live vs Studio 混搭），/song 接口采用**同源优先**策略：
-
-1. **先抢答 url**：并行/串行调用 url 链，拿到第一个返回有效 URL 的源（如 `haitanw_url`）
-2. **lyric 复用 url 选中的源**：lyric 链拿到 `url_src = haitanw_url` 后，**强制优先**从 haitanw 拉歌词
-3. **降级到下一个能提供 lyric 的源**：如果 haitanw 不提供 lyric（如直传模式 ccwu），
-   降级到下一个能 provide `lyric` 能力的源
-
-实现细节见 [chain.py:329-374](file:///Users/Awan/Public/Repository/wan-music/backend/clients/fallback/chain.py#L329-L374) 的 `same_source` 机制。
-每个 ApiSource 通过 `provides` 字段（自动从 `can_*` 字段推导）声明自己提供哪些能力。
 
 ### 5. 获取歌单详情
 

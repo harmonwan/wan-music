@@ -6,7 +6,7 @@
 设计原则：
 - 公开 API：路由层唯一直接调用的方法
 - 私有方法：仅服务内部使用，前缀 `_`
-- 客户端调用：直接调 `sources.music_client` 提供的函数
+- 客户端调用：直接调 `adapter` 提供的函数
 """
 import json
 import logging

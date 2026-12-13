@@ -1,15 +1,32 @@
-"""utils —— 合并 cookies / quality_config / config / logging_config / url_parser / filename / audio_utils / metadata"""
+"""utils —— cookies / quality_config / config / logging / url_parser / filename / audio_utils / metadata"""
+
+import io
+import logging
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unicodedata
+from enum import Enum
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from typing import Dict, Optional, Tuple
+from urllib.parse import urlparse
+
+import mutagen.mp4
+import requests
+from mutagen.flac import FLAC, Picture
+from mutagen.id3 import ID3, TIT2, TPE1, TALB, USLT, APIC, TXXX, error as ID3Error
+from mutagen.mp4 import MP4, MP4Cover
 
 # ===== COOKIES =====
-"""cookie 加载公共模块（网易云用户 cookie，Netscape 或 k=v; 格式）"""
-import logging as _logging
-from pathlib import Path as _Path
-
-_c_logger = _logging.getLogger(__name__)
+_c_logger = logging.getLogger(__name__)
 
 _COOKIE_CANDIDATES = [
-    _Path(__file__).resolve().parent / 'cookie' / 'netease_cookie.txt',
-    _Path('/app/cookie/netease_cookie.txt'),
+    Path(__file__).resolve().parent / 'cookie' / 'netease_cookie.txt',
+    Path('/app/cookie/netease_cookie.txt'),
 ]
 
 
@@ -52,10 +69,6 @@ def cookie_header(cookies: dict) -> dict:
 
 
 # ===== QUALITY CONFIG =====
-"""音质等级配置模块"""
-
-from enum import Enum
-from typing import Dict
 
 
 class QualityLevel(Enum):
@@ -174,71 +187,15 @@ def match_quality(quality_map: dict, requested: str = 'lossless') -> str:
 
 
 # ===== CONFIG =====
-"""统一配置加载工具
-
-所有环境变量集中在项目根 config.json，端口解析等被前后端共享。
-
-优先级：环境变量 > config.json > 默认值
-"""
-import json
-import logging
-import os
-from pathlib import Path
-from typing import Optional
-
-logger = logging.getLogger(__name__)
-
-# 候选 config.json 路径（按优先级）
-# utils.py 位于 backend/，parent.parent = 项目根
-_CONFIG_CANDIDATES = [
-    Path('/app/config.json'),                                          # Docker 部署
-    Path(__file__).resolve().parent.parent / 'config.json',           # 本地开发（backend/../config.json）
-]
-
-
-def find_config_path() -> Optional[Path]:
-    """查找 config.json 实际位置"""
-    for p in _CONFIG_CANDIDATES:
-        if p.is_file():
-            return p
-    return None
-
-
-def load_config() -> dict:
-    """读取 config.json 全部内容；失败返回空 dict"""
-    cfg_path = find_config_path()
-    if not cfg_path:
-        return {}
-    try:
-        with cfg_path.open(encoding='utf-8') as f:
-            return json.load(f)
-    except (OSError, json.JSONDecodeError) as e:
-        logger.warning(f"读取 config.json 失败 ({cfg_path}): {e}")
-        return {}
 
 
 def resolve_port(mode: str = 'prod', default: Optional[int] = None) -> int:
-    """解析后端服务端口
-
-    Args:
-        mode: 'dev' 用 devBackendPort（Flask dev server），'prod' 用 prodBackendPort（gunicorn / Docker）
-        default: 兜底端口；dev 默认 5005，prod 默认 6005
-
-    优先级：环境变量 PORT / BACKEND_PORT > config.json:backend.{mode}BackendPort > default
-    """
+    """解析后端服务端口：环境变量 PORT / BACKEND_PORT > default（dev=5005, prod=6005）"""
     if default is None:
         default = 5005 if mode == 'dev' else 6005
 
     env_port = os.environ.get('PORT') or os.environ.get('BACKEND_PORT')
-    if env_port:
-        return int(env_port)
-
-    cfg = load_config().get('backend', {})
-    key = 'devBackendPort' if mode == 'dev' else 'prodBackendPort'
-    if p := cfg.get(key):
-        return int(p)
-
-    return default
+    return int(env_port) if env_port else default
 
 
 # ===== LOGGING CONFIG =====
@@ -250,8 +207,6 @@ def resolve_port(mode: str = 'prod', default: Optional[int] = None) -> int:
 
 按大小自动轮转：单文件最大 10 MB，保留 5 个备份。
 """
-import sys
-from logging.handlers import RotatingFileHandler
 
 # 日志目录：utils.py 位于 backend/，logs/ 与其同级
 LOG_DIR = Path(__file__).resolve().parent / 'logs'
@@ -320,8 +275,6 @@ def setup_logging(level: int = logging.INFO) -> None:
 
 集中处理各平台音乐/歌单/专辑链接的解析，提取 ID 和识别平台。
 """
-import re
-from typing import Dict, Optional, Tuple
 
 # 各平台 URL 匹配模式
 URL_PATTERNS = {
@@ -410,8 +363,6 @@ def parse_url(text: str) -> Optional[Dict[str, str]]:
 
 提供文件名清理、构建、规范化等功能
 """
-import unicodedata
-from typing import Optional
 
 
 # 多个歌手之间的分隔符（被错误使用的）
@@ -486,14 +437,6 @@ def build_filename(artist: str, name: str, extension: str, filename_format: str 
 
 提供音频文件类型检测、比特率检测、封面下载等功能
 """
-import io
-import shutil
-import subprocess
-import tempfile
-from urllib.parse import urlparse
-
-import requests
-
 logger = logging.getLogger(__name__)
 
 COVER_SIZE_LIMIT = 500 * 1024
@@ -644,12 +587,6 @@ def safe_remove(path: str) -> bool:
 
 支持 MP3 (ID3), FLAC (Vorbis), M4A (iTunes) 三种格式
 """
-import logging
-
-import mutagen.mp4
-from mutagen.flac import FLAC, Picture
-from mutagen.id3 import ID3, TIT2, TPE1, TALB, USLT, APIC, TXXX, error as ID3Error
-from mutagen.mp4 import MP4, MP4Cover
 
 
 def write_metadata(

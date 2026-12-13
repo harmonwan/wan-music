@@ -133,7 +133,7 @@ const handlePlayError = (track) => {
 
 onMounted(() => {
   loadSettings()
-  loadConfig()                  // 异步拉取后端 /config，24h 缓存
+  loadConfig()                  // 异步拉取后端 /config（实时请求，进程内去重）
   initThemeFromLocalStorage()
   themeToken.colorPrimary = DEFAULT_THEME_COLOR
   // syncWithBackend 在用户主动打开 drawer 时按需触发（store.openDrawer）

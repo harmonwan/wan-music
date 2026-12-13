@@ -6,7 +6,7 @@
 # 前端无需独立部署，所有 HTTP 请求统一走同一个端口。
 #
 # 首次部署前请先修复 host 目录权限（容器内 UID=1000）：
-#   sudo chown -R 1000:1000 ./cookie ./logs
+#   sudo chown -R 1000:1000 ./backend/cookie ./logs
 
 services:
   wan-music:
@@ -17,5 +17,5 @@ services:
     ports:
       - "6005:6005"
     volumes:
-      - ./cookie:/app/cookie            # 持久化 cookie（VIP 登录状态）
+      - ./backend/cookie:/app/cookie    # 持久化 cookie（VIP 登录状态）
       - ./logs:/app/logs                # 持久化日志（容器内 logs/ 目录映射到宿主机）

@@ -308,9 +308,8 @@ export const getFilenameFormatExample = (value) => {
 // ===== PLATFORMS MANAGER =====
 /** 平台列表管理（向后兼容层）
  *
- * 平台元数据统一在 configManager 中维护（来源：后端 /config）。
- * 这里保留旧的 `platforms` ref 和 `loadPlatforms` 入口，
- * 内部委托给 configManager。
+ * 平台元数据统一在下方 CONFIG MANAGER 段维护（来源：后端 /config）。
+ * 这里保留旧的 `platforms` ref 和 `loadPlatforms` 入口，内部委托 loadConfig。
  */
 
 /** 平台列表（reactive ref，兼容老代码） */

@@ -2,7 +2,7 @@
 
 提供多平台音乐搜索、解析、下载 API。
 
-端口优先级：环境变量 PORT > config.json:backend.devBackendPort > 默认 5005
+端口优先级：环境变量 PORT > 默认 5005
 （dev 模式专用，prod 模式由 gunicorn -b CLI 参数硬编码 6005）
 """
 import logging
@@ -41,7 +41,7 @@ app.register_blueprint(music_bp)
 def _warm_cookie_check():
     """后台线程预热网易云 cookie 有效性检测（不阻塞启动）
 
-    结果缓存在 sources.cookie_source.netease_official._cookie_status，
+    结果缓存在 adapter._cookie_status，
     取 URL 竞速前通过 check_cookie()/is_cookie_valid() 读取。
     """
     import threading
@@ -219,14 +219,9 @@ def internal_error(error):
     return {'success': False, 'message': '服务器内部错误'}, 500
 
 
-def _resolve_default_port() -> int:
-    """从项目根 config.json 解析 dev 端口"""
-    return resolve_port(mode='dev')
-
-
 if __name__ == '__main__':
     try:
-        port = _resolve_default_port()
+        port = resolve_port(mode='dev')
 
         # werkzeug reloader 会启动双进程：父进程监控文件变化，子进程提供服务。
         # WERKZEUG_RUN_MAIN 仅在子进程中有值，用此判断避免重复打印。

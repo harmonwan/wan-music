@@ -25,26 +25,14 @@
 |------|--------|
 | ![desktop](frontend/tests/screenshots/quick-06-desktop.png) | ![mobile](frontend/tests/screenshots/quick-06-mobile.png) |
 
-## ⚙️ 统一配置
+## ⚙️ 端口
 
-所有环境变量集中在根目录 [`config.json`](/config.json)：
+端口直接硬编码，无需配置文件：
 
-```json
-{
-  "frontend": {
-    "devPort": 5175,
-    "prodPort": 6175,
-    "apiProxyTarget": "",
-    "apiBase": ""
-  },
-  "backend": {
-    "devBackendPort": 5005,
-    "prodBackendPort": 6005
-  }
-}
-```
-
-修改后无需同步，前端 (`vite.config.js`) 和 Docker 都会自动读取最新值。
+| 环境 | 前端 | 后端 |
+|------|------|------|
+| dev | 5175（`vite.config.js`） | 5005（`backend/utils.py`，可用环境变量 `PORT` 覆盖） |
+| prod（Docker） | — | 6005（`Dockerfile` gunicorn 硬编码） |
 
 ## 🚀 快速开始
 
@@ -52,7 +40,7 @@
 
 ```bash
 # 1) 首次部署需先把 host 目录权限给容器用户（UID=1000）
-sudo chown -R 1000:1000 ./cookie ./logs
+sudo chown -R 1000:1000 ./backend/cookie ./logs
 
 # 2) 拉取镜像并启动
 docker compose up -d
@@ -60,9 +48,9 @@ docker compose up -d
 # 3) 访问
 open http://localhost:6005
 
-# 持久化目录（cookie + 下载 + 日志）已映射到当前目录
-# - ./cookie   VIP 登录 cookie
-# - ./logs      运行日志
+# 持久化目录（cookie + 日志）映射说明
+# - ./backend/cookie   VIP 登录 cookie
+# - ./logs             运行日志
 ```
 
 ### 方式二：本地开发
@@ -72,7 +60,7 @@ open http://localhost:6005
 cd backend
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
-python3 main.py             # http://localhost:5005（端口由 config.json 决定）
+python3 main.py             # http://localhost:5005
 
 # 前端（另一个终端）
 cd frontend
@@ -82,7 +70,7 @@ npm run dev:full            # 同时启动前后端（推荐）
 npm run build               # 生产构建
 ```
 
-前端 `npm run dev:full` 会同时拉起前后端，端口/代理从根目录 [`config.json`](/config.json) 自动读取（devBackendPort=5005 / devPort=5175）。
+前端 `npm run dev:full` 会同时拉起前后端，端口在 `frontend/vite.config.js` 中硬编码（前端 5175 / 后端代理 5005）。
 
 ### 方式三：拉取预构建镜像（GitHub Container Registry）
 
@@ -92,7 +80,7 @@ docker pull ghcr.io/ethanwwan/wan-music:latest
 docker run -d \
   --name wan-music \
   -p 6005:6005 \
-  -v $(pwd)/cookie:/app/cookie \
+  -v $(pwd)/backend/cookie:/app/cookie \
   -v $(pwd)/downloads:/app/downloads \
   -v $(pwd)/logs:/app/logs \
   --restart unless-stopped \
@@ -194,7 +182,7 @@ docker build -t wan-music:local .
 docker run -d \
   --name wan-music \
   -p 6005:6005 \
-  -v $(pwd)/cookie:/app/cookie \
+  -v $(pwd)/backend/cookie:/app/cookie \
   -v $(pwd)/downloads:/app/downloads \
   -v $(pwd)/logs:/app/logs \
   --restart unless-stopped \

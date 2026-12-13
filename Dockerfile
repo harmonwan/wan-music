@@ -71,9 +71,9 @@ RUN mkdir -p /app/cookie /app/logs /app/logs/batch_tasks \
     && chown -R wanmusic:wanmusic /app
 
 # 直接以非 root 用户启动（gunicorn 进程既是 CMD 也是容器 PID 1）
-# 注意：宿主机挂载 ./cookie / ./logs / ./downloads 时，请确保这些目录
+# 注意：宿主机挂载 ./backend/cookie / ./logs / ./downloads 时，请确保这些目录
 #       所有者是 UID 1000（wanmusic），否则容器内写不进去：
-#         sudo chown -R 1000:1000 ./cookie ./logs ./downloads
+#         sudo chown -R 1000:1000 ./backend/cookie ./logs ./downloads
 USER wanmusic
 
 # EXPOSE 固定端口 6005
