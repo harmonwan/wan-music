@@ -55,10 +55,7 @@ import SettingsDialog from './components/SettingsDialog.vue'
 import MusicPlayer from './components/MusicPlayer.vue'
 import DownloadDrawer from './components/DownloadDrawer.vue'
 
-import { initThemeFromLocalStorage, DEFAULT_THEME_COLOR } from './utils/themeManager.js'
-import { loadSettings } from './utils/settingsManager.js'
-import { loadConfig } from './utils/configManager.js'
-import { loading, searchResults, searchType, searchDetail, parseMusic } from './utils/parseManager.js'
+import { initThemeFromLocalStorage, DEFAULT_THEME_COLOR, loadSettings, loadConfig, loading, searchResults, searchType, searchDetail, parseMusic } from './utils.js'
 import { downloadQueueStore as queueStore } from './stores/downloadQueue.js'
 
 const showSettingsDialog = ref(false)
@@ -139,7 +136,6 @@ onMounted(() => {
   loadConfig()                  // 异步拉取后端 /config，24h 缓存
   initThemeFromLocalStorage()
   themeToken.colorPrimary = DEFAULT_THEME_COLOR
-  // 不调 queueStore.init()，因为 init 内部是空操作
   // syncWithBackend 在用户主动打开 drawer 时按需触发（store.openDrawer）
   // 避免启动时 /download/batch/list 在后端未就绪时调用导致 ERR_EMPTY_RESPONSE
 })

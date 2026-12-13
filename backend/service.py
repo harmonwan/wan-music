@@ -21,37 +21,19 @@ from typing import Dict, List, Any, Optional
 
 import requests
 
-from sources.music_client import music_client, search_music, get_song, get_platforms, parse_playlist
-from utils.url_parser import parse_url
-from utils.filename import (
+from adapter import music_client, search_music, get_song, get_platforms, parse_playlist
+from utils import (
+    parse_url,
     sanitize_filename as _sanitize_filename,
     build_filename as _build_filename,
-)
-from utils.app_config import QUALITY_LEVELS
-
-logger = logging.getLogger(__name__)
-
-
-def _get_level_display(quality: str, file_ext: str = '') -> Dict[str, str]:
-    """把 quality key 转成前端展示所需的字段
-
-    Returns:
-        {'name': 显示名, 'format': 格式描述, 'file_ext': 扩展名（不带点）}
-    """
-    cfg = QUALITY_LEVELS.get(quality) or QUALITY_LEVELS.get('standard', {})
-    ext = file_ext.lstrip('.').lower() if file_ext else cfg.get('format', 'mp3').split('/')[0].lower()
-    return {
-        'name': cfg.get('label', quality),
-        'format': cfg.get('description', ''),
-        'file_ext': ext,
-    }
-
-from utils.audio_utils import (
+    get_quality_display as _get_level_display,
     get_extension as _get_extension,
     detect_audio_type as _detect_audio_type,
     safe_remove as _safe_remove,
+    write_metadata as _write_metadata,
 )
-from utils.metadata import write_metadata as _write_metadata
+
+logger = logging.getLogger(__name__)
 
 
 # ==================== Music Service ====================

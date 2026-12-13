@@ -424,10 +424,6 @@ const completedCount = computed(() => {
  *
  * 这样启动期间**零**网络层错误，用户体验最佳。
  */
-const init = async () => {
-  // 故意不做事。syncWithBackend 在 openDrawer / 手动刷新时按需调用
-  return
-}
 
 // ==================== 暴露 API ====================
 
@@ -447,7 +443,6 @@ export const downloadQueueStore = {
   refreshTask,
   syncWithBackend,
   clearCompleted,
-  init,
   // drawer
   openDrawer,
   closeDrawer,

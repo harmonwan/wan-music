@@ -12,7 +12,6 @@
               :src="proxyImg(detail.cover)"
               :alt="detail.name"
               class="detail-cover"
-              loading="lazy"
               referrerpolicy="no-referrer"
             />
           </div>
@@ -85,11 +84,11 @@
               <div class="track-cover-wrapper">
                 <img
                   v-if="getCover(track) && !failedCoverIds.has(track.id)"
+                  :key="track.id + '_' + (coverRetryKeys[track.id] || 0)"
                   :src="proxyImg(getCover(track))"
                   :alt="track.name"
                   class="track-cover"
                   :class="{ 'grayscale': track.unavailable }"
-                  loading="lazy"
                   referrerpolicy="no-referrer"
                   @error="handleCoverError(track)"
                 />
@@ -168,10 +167,9 @@ import { ref, computed, watch } from 'vue'
 import { message } from 'ant-design-vue'
 import { PlayCircleOutlined, ArrowDownOutlined } from '@ant-design/icons-vue'
 import { parseMusicInfo } from '../services/musicApi.js'
-import { settings } from '../utils/settingsManager.js'
+import { settings, getPlatformById } from '../utils.js'
+import * as configManager from '../utils.js'
 import { downloadQueueStore as queueStore } from '../stores/downloadQueue.js'
-import { getPlatformById } from '../utils/platformsManager.js'
-import * as configManager from '../utils/configManager.js'
 
 const props = defineProps({
   songs: { type: Array, default: () => [] },
@@ -226,31 +224,42 @@ const getCover = (track) =>
 
 // 加载失败的封面 id 集合（避免在 props 上写 picError 导致不可见/不可重置）
 const failedCoverIds = ref(new Set())
+// 重试中的封面（trackId → 剩余重试次数）
+const coverRetries = new Map()
+const COVER_MAX_RETRY = 2
 const handleCoverError = (track) => {
   if (!track?.id) return
-  // Set 没有响应式，复制再设置以触发更新
+  const id = track.id
+  // 有重试次数 → 延迟重试（刷新 src 让浏览器重新请求）
+  const left = (coverRetries.get(id) ?? COVER_MAX_RETRY) - 1
+  if (left >= 0) {
+    coverRetries.set(id, left)
+    // 从 failedCoverIds 移除让 v-if 重新渲染 img（key 变了也会重建）
+    const retrySrc = proxyImg(getCover(track)) + `&_r=${Date.now()}`
+    // 用 JS 强制刷新 src：通过 key 变化重建 img 元素
+    coverRetryKeys.value = { ...coverRetryKeys.value, [id]: (coverRetryKeys.value[id] || 0) + 1 }
+    return
+  }
+  // 重试耗尽 → 加入永久失败集合
+  coverRetries.delete(id)
   const next = new Set(failedCoverIds.value)
-  next.add(track.id)
+  next.add(id)
   failedCoverIds.value = next
 }
+// 触发 img 重建的 key 表（trackId → 重试次数）
+const coverRetryKeys = ref({})
 // 新搜索清空失败集合
 watch(() => props.songs, () => {
   failedCoverIds.value = new Set()
+  coverRetries.clear()
+  coverRetryKeys.value = {}
 }, { immediate: false })
 const getPlatformColor = (id) => getPlatformById(id)?.color || '#999'
 
-const QUALITY_LABELS = {
-  standard: '标准', exhigh: '极高', lossless: '无损', hires: 'Hi-Res',
-  dolby: '杜比', sky: '环绕声', jymaster: '母带', jyeffect: '臻音',
-}
-// 优先用 configManager（来源：后端 /config），缺失时用本地兜底
+// 从 configManager 获取音质 label（权威源）
 const getQualityLabel = (key) => {
   if (!key) return ''
-  const cm = configManager
-  if (cm && typeof cm.getQualityLabel === 'function') {
-    return cm.getQualityLabel(key) || key
-  }
-  return QUALITY_LABELS[key] || key
+  return configManager?.getQualityLabel?.(key) || key
 }
 const formatSize = (bytes) => {
   if (!bytes || bytes <= 0) return ''

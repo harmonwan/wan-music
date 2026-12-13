@@ -3,9 +3,7 @@
  * 通过相对路径（同源 / vite 代理）访问后端接口
  */
 
-import { saveBlob } from '../utils/downloadHelper.js'
-import { settings } from '../utils/settingsManager.js'
-import { getQualityLabel } from '../utils/configManager.js'
+import { saveBlob, settings, getQualityLabel } from '../utils.js'
 
 // ==================== 数据源 ====================
 
@@ -33,46 +31,6 @@ const parseContentDispositionFilename = (cd, fallback) => {
 
 export const isHttpUrl = (url) =>
   typeof url === 'string' && /^https?:\/\/\S+$/i.test(url.trim())
-
-// ==================== 搜索缓存 ====================
-
-const CACHE_KEY_PREFIX = 'wan-music-search-'
-const searchCache = new Map()
-
-const loadCacheFromStorage = () => {
-  try {
-    const stored = localStorage.getItem(CACHE_KEY_PREFIX)
-    if (stored) return new Map(JSON.parse(stored))
-  } catch { /* 解析失败返回空 */ }
-  return new Map()
-}
-
-const saveCacheToStorage = (cache) => {
-  try { localStorage.setItem(CACHE_KEY_PREFIX, JSON.stringify(Array.from(cache.entries()))) }
-  catch { /* 静默 */ }
-}
-
-searchCache.value = loadCacheFromStorage()
-
-const isCacheValid = (entry) => {
-  if (!entry?.data || !entry.timestamp) return false
-  const ttlMs = (settings.cacheTTLMinutes || 24 * 60) * 60 * 1000
-  if (Date.now() - entry.timestamp > ttlMs) return false
-  return Array.isArray(entry.data) && entry.data.length > 0
-}
-
-const getCachedSearch = (keyword, source) => {
-  if (!settings.enableCache) return null
-  const key = `${source}-${keyword}`
-  const entry = searchCache.value.get(key)
-  return isCacheValid(entry) ? entry.data : null
-}
-
-const setCachedSearch = (keyword, source, data) => {
-  if (!settings.enableCache || !data?.length) return
-  searchCache.value.set(`${source}-${keyword}`, { data, timestamp: Date.now() })
-  saveCacheToStorage(searchCache.value)
-}
 
 // ==================== 通用请求 ====================
 
@@ -199,7 +157,7 @@ export const parseMusicInfo = async (track, quality = 'lossless') => {
     level: quality,
     source: platform,
     qualityMap: qualityMap || undefined,
-  })
+  }, 25000)  // /song 需要更长超时（netease 竞速最多 10s + raw 重建）
   if (!result?.success) throw new Error(result?.error || result?.message || '获取歌曲信息失败')
   if (!result.data) throw new Error('未找到歌曲详情')
 
@@ -265,8 +223,6 @@ const mapSearchSong = (song) => ({
 export const unifiedSearch = async (keyword, sources = [getCurrentDataSource()], quality) => {
   try {
     const source = sources[0] || getCurrentDataSource()
-    const cached = getCachedSearch(keyword, source)
-    if (cached) return { success: true, data: cached, fromCache: true }
 
     const q = quality || settings.selectedQuality || 'lossless'
     const result = await postJson('/search', { keyword, source, limit: 50, quality: q }, 120000)
@@ -276,7 +232,6 @@ export const unifiedSearch = async (keyword, sources = [getCurrentDataSource()],
 
     const inner = result.data || {}
     const items = (inner.data || []).map(mapSearchSong)
-    setCachedSearch(keyword, source, items)
     return {
       success: true,
       data: items,

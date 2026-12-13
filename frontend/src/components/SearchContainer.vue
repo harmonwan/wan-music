@@ -103,9 +103,8 @@
 <script setup>
 import { ref, onMounted, computed, watch } from 'vue'
 import { message } from 'ant-design-vue'
-import { settings, saveSettings } from '../utils/settingsManager.js'
+import { settings, saveSettings, platforms, loadPlatforms } from '../utils.js'
 import { downloadQueueStore as queueStore } from '../stores/downloadQueue.js'
-import { platforms, loadPlatforms } from '../utils/platformsManager.js'
 
 const HISTORY_STORAGE_KEY = 'wan-music-history-records'
 

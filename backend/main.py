@@ -14,8 +14,7 @@ from flask import Flask, render_template, request, send_from_directory
 from flask_cors import CORS
 
 from routes import music_bp
-from utils.config import resolve_port
-from utils.logging_config import setup_logging, LOG_FILE
+from utils import resolve_port, setup_logging, LOG_FILE
 
 # 初始化日志：同时输出到 stderr 和 logs/wan-music.log
 setup_logging()
@@ -47,8 +46,8 @@ def _warm_cookie_check():
     """
     import threading
     try:
-        from sources.cookie_source import netease_official
-        threading.Thread(target=netease_official.check_cookie, daemon=True).start()
+        from adapter import check_cookie
+        threading.Thread(target=check_cookie, daemon=True).start()
     except Exception as e:
         logger.warning(f'cookie 检测线程启动失败: {e}')
 
@@ -68,7 +67,7 @@ _QUIET_PATHS = {
 def _extract_request_context(path: str) -> str:
     """提取 API 请求的关键业务参数（不打印完整 URL，避免日志爆炸）
 
-    目的：让 /search /song /lyric /playlist /download 的日志更可读
+    目的：让 /search /song /lyric /download 的日志更可读
     格式：path + 关键参数（song_id, keyword, quality, task_id）
     """
     if path == '/search' and request.method == 'POST':
@@ -87,11 +86,6 @@ def _extract_request_context(path: str) -> str:
         sid = body.get('id', '')[:30]
         src = body.get('source', 'auto')
         return f'/lyric id={sid} src={src}'
-    if path == '/playlist' and request.method == 'POST':
-        body = request.get_json(silent=True) or {}
-        pid = body.get('id', '')[:30]
-        src = body.get('source', 'auto')
-        return f'/playlist id={pid} src={src}'
     if path == '/download/batch/start':
         body = request.get_json(silent=True) or {}
         items = body.get('items', [])
@@ -201,8 +195,8 @@ def vite_static(filename=None):
 def health_check():
     """健康检查（附带网易云 cookie 检测状态）"""
     try:
-        from sources.cookie_source import netease_official
-        cookie_label = netease_official.cookie_status_label()
+        from adapter import cookie_status_label
+        cookie_label = cookie_status_label()
     except Exception:
         cookie_label = 'unchecked'
     return {'status': 'healthy', 'netease_cookie': cookie_label}

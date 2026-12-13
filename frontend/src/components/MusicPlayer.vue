@@ -57,7 +57,7 @@
 
         <div class="panel-lyric">
           <div v-if="!lyricLines.length" class="lyric-status">暂无歌词</div>
-          <ul v-else class="lyric-list" ref="lyricListRef">
+          <ul v-else class="lyric-list" ref="lyricListRef" @scroll.passive="handleLyricScroll">
             <li
               v-for="(line, idx) in lyricLines"
               :key="idx"
@@ -100,6 +100,11 @@ const showIcon = ref(false)
 /** LRC 解析后的行：{ time: 秒, text: 字符串 } */
 const lyricLines = ref([])
 const lyricListRef = ref(null)
+
+// 用户手动滚动歌词面板的抑制标记
+let _isUserScrolling = false
+let _userScrollTimer = null
+const LYRIC_SCROLL_RESUME_MS = 2000  // 停止滚动 2s 后恢复自动跟随
 
 const circumference = 2 * Math.PI * 28
 
@@ -245,6 +250,8 @@ watch(() => props.currentSong, async (newSong) => {
 // 当前歌词行变化时，自动滚动到可视区
 watch(currentLyricIndex, async (idx) => {
   if (idx < 0) return
+  // 用户正在手动浏览歌词 → 跳过自动跟随
+  if (_isUserScrolling) return
   await nextTick()
   const list = lyricListRef.value
   if (!list) return
@@ -256,6 +263,15 @@ watch(currentLyricIndex, async (idx) => {
     list.scrollBy({ top: offset, behavior: 'smooth' })
   }
 })
+
+// 歌词面板滚动监听：用户手动滚动时暂停自动跟随，停止 2s 后恢复
+const handleLyricScroll = () => {
+  _isUserScrolling = true
+  if (_userScrollTimer) clearTimeout(_userScrollTimer)
+  _userScrollTimer = setTimeout(() => {
+    _isUserScrolling = false
+  }, LYRIC_SCROLL_RESUME_MS)
+}
 
 onMounted(() => {
   if (props.currentSong) initAudio()

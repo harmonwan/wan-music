@@ -6,9 +6,7 @@ import logging
 import os
 
 from service import music_service, batch_download_service
-from utils.app_config import get_full_config
-from utils.url_parser import parse_url
-from utils.filename import sanitize_filename as _sanitize_filename
+from utils import parse_url, sanitize_filename as _sanitize_filename
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +164,33 @@ def get_song_info():
     }, "获取歌曲信息成功"))
 
 
+@music_bp.route('/lyric', methods=['POST'])
+def get_lyric():
+    """获取歌词（LRC 格式）
+
+    请求体：
+        - id: 歌曲 ID
+        - source: 平台（netease/qq）
+    """
+    payload = request.get_json(silent=True) or request.form.to_dict()
+    music_id = (payload.get('id') or '').strip()
+    source = (payload.get('source') or 'netease').strip()
+
+    if not music_id:
+        return jsonify(APIResponse.error("请提供歌曲 ID", 400))
+
+    logger.info(f"/lyric 请求: id={music_id}, source={source}")
+
+    try:
+        from adapter import get_lyric as fetch_lyric
+        result = fetch_lyric(music_id, source)
+    except Exception as e:
+        logger.error(f"/lyric 获取歌词失败: {e}")
+        return jsonify(APIResponse.error(f"获取歌词失败: {str(e)}", 500))
+
+    return jsonify(APIResponse.success(result, "获取歌词成功"))
+
+
 @music_bp.route('/platforms', methods=['GET'])
 def get_platforms():
     """获取支持的音乐平台列表"""
@@ -174,8 +199,29 @@ def get_platforms():
 
 @music_bp.route('/config', methods=['GET'])
 def get_config():
-    """获取前端所需的全部配置（平台 / 音质 / 命名格式 / 平台-音质映射）"""
-    return jsonify(APIResponse.success(get_full_config(), "获取配置成功"))
+    """获取前端所需的全部配置（每次实时返回，音质从 quality_config 动态生成）"""
+    import time
+    from utils import get_all_qualities, get_default_quality
+    config = {
+        'version': '2.0',
+        'timestamp': int(time.time()),
+        'default_quality': get_default_quality(),
+        'platforms': [
+            {'id': 'netease', 'name': '网易云音乐', 'color': '#e72d2c', 'description': '网易云音乐平台'},
+            {'id': 'qq', 'name': 'QQ音乐', 'color': '#31c27c', 'description': 'QQ音乐平台'},
+        ],
+        'qualities': get_all_qualities(),
+        'filename_formats': [
+            {'value': 'song-artist', 'label': '歌曲名 - 歌手名', 'example': '他不懂 - 张杰.flac'},
+            {'value': 'artist-song', 'label': '歌手名 - 歌曲名', 'example': '张杰 - 他不懂.flac'},
+            {'value': 'song-only', 'label': '仅歌曲名', 'example': '他不懂.flac'},
+        ],
+        'platform_quality_support': {
+            'netease': {'max_quality': 'hires', 'fallback_chain': ['hires', 'lossless', 'exhigh', 'standard']},
+            'qq': {'max_quality': 'lossless', 'fallback_chain': ['lossless', 'exhigh', 'standard']},
+        },
+    }
+    return jsonify(APIResponse.success(config, "获取配置成功"))
 
 
 # ==================== 图片代理 ====================
