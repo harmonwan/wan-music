@@ -61,8 +61,13 @@ def check_cookie(force: bool = False) -> bool:
         logger.warning('[netease_official] cookie 检测: 无 MUSIC_U，官方线不可用')
         return False
     try:
+        # 必须携带 os/appver/deviceId 设备 cookie：网易账号接口在缺少这些字段时
+        # 会返回 code=200 但 profile=None，导致有效 cookie 被误判为失效，
+        # 进而跳过官方 EAPI 无损线、退化为第三方源 320k mp3。
+        account_cookies = {'os': 'pc', 'appver': '', 'osver': '', 'deviceId': 'pyncm!'}
+        account_cookies.update(copy.deepcopy(_cookies))
         resp = requests.post(
-            _ACCOUNT_API, cookies=copy.deepcopy(_cookies),
+            _ACCOUNT_API, cookies=account_cookies,
             headers={'User-Agent': netease_api._HEADERS['User-Agent'],
                      'Referer': 'https://music.163.com'},
             timeout=5,
