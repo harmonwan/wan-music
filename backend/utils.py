@@ -365,13 +365,23 @@ def parse_url(text: str) -> Optional[Dict[str, str]]:
 """
 
 
-# 多个歌手之间的分隔符（被错误使用的）
+# ===== 统一命名/标签格式规范 =====
+# 参考道理鱼规范 + 本地曲库约定，全链路（下载 → 本地曲库 → 网易云盘上传）统一：
+#   1. 元数据（标签）里多歌手统一用 / 分隔：artist = "潘玮柏/苏芮"
+#   2. 文件名里 / 是非法字符，多歌手统一用 _ 分隔："歌名 - 歌手1_歌手2.flac"
+#   3. 歌名（title）保持原样，不做任何分隔符归一化（避免破坏含 & 、, 的歌名）
+#   4. 专辑名保持原样；封面/歌词/PLATFORM/SONG_ID 照常写入
+
+# 多个歌手之间被错误使用的分隔符（写入标签前统一转成 CORRECT_SEPARATOR）
 ARTIST_SEPARATORS = [',', '，', ';', '；', '&', '\\', '、', '|', '_']
+# 标签里多歌手的统一分隔符
 CORRECT_SEPARATOR = '/'
+# 文件名里多歌手的统一分隔符（/ 是文件名非法字符）
+FILENAME_ARTIST_SEPARATOR = '_'
 
 
 def normalize_artist_name(artist: Optional[str]) -> str:
-    """统一多歌手的拼接格式为 /"""
+    """统一多歌手的拼接格式为 /（用于元数据标签）"""
     if not artist:
         return artist or ''
 
@@ -384,6 +394,14 @@ def normalize_artist_name(artist: Optional[str]) -> str:
 
     artist = re.sub(r'/+', '/', artist)
     return artist.strip().strip(CORRECT_SEPARATOR)
+
+
+def artist_for_filename(artist: Optional[str]) -> str:
+    """文件名层面的歌手串：先归一化为 /，再把 / 替换为文件名安全的 _。
+
+    与 sanitize_filename 的隐式替换解耦，保证文件名与标签格式规则一致。
+    """
+    return normalize_artist_name(artist).replace(CORRECT_SEPARATOR, FILENAME_ARTIST_SEPARATOR)
 
 
 _INVALID_FILENAME_CHARS = r'[<>:"/\\|?*\x00-\x1f]'
@@ -419,10 +437,13 @@ def sanitize_filename(name: str, max_length: int = 200) -> str:
 
 
 def build_filename(artist: str, name: str, extension: str, filename_format: str = 'song-artist') -> str:
-    """根据文件命名格式构造文件名"""
-    artist = normalize_artist_name(artist)
-    if filename_format != 'song':
-        name = normalize_artist_name(name)
+    """根据文件命名格式构造文件名。
+
+    歌手串按统一规范归一化（多歌手 -> _）；歌名保持原样，
+    不做歌手分隔符归一化（否则含 & / , / 、 的歌名会被破坏，
+    且与标签里的 title 不一致）。
+    """
+    artist = artist_for_filename(artist)
 
     if filename_format == 'artist-song':
         return f"{artist} - {name}{extension}" if artist else f"{name}{extension}"
