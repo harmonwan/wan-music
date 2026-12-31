@@ -1,4 +1,4 @@
-# Wan Music UI 测试
+# 玩音乐 UI 测试
 
 基于 **Playwright** 的全自动化 UI 测试套件。
 

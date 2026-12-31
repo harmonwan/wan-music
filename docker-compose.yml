@@ -1,4 +1,4 @@
-# Wan Music - Docker Compose
+# 玩音乐 - Docker Compose
 # 启动：docker compose up -d
 # 访问：http://localhost:6005
 #
@@ -10,7 +10,7 @@
 
 services:
   wan-music:
-    image: ghcr.io/harmonwan/wan-music:1.5.1
+    image: ghcr.io/harmonwan/wan-music:1.5.4
     container_name: wan-music
     restart: always
     user: "1000:1000"                   # 与镜像内 wanmusic 用户对齐

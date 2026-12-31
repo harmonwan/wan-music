@@ -72,7 +72,7 @@ jobs:
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.img.outputs.semver }}
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest${{ steps.img.outputs.is_prerelease == 'true' && '-prerelease' || '' }}
           labels: |
-            org.opencontainers.image.title=Wan Music
+            org.opencontainers.image.title=玩音乐
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.img.outputs.semver }}
           cache-from: type=gha

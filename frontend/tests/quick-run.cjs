@@ -37,7 +37,7 @@ const LINES = [
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 async function run() {
-  console.log('🚀 Wan Music UI 测试启动')
+  console.log('🚀 玩音乐 UI 测试启动')
   console.log(`   BASE_URL: ${BASE_URL}`)
   console.log('')
 
@@ -72,7 +72,7 @@ async function run() {
         return sel && !sel.classList.contains('ant-select-disabled')
       }, { timeout: 15000 })
       const title = await page.title()
-      if (!/Wan Music/.test(title)) throw new Error(`标题不正确: ${title}`)
+      if (!/玩音乐/.test(title)) throw new Error(`标题不正确: ${title}`)
       await page.screenshot({ path: 'tests/screenshots/quick-01-smoke.png', fullPage: true })
       console.log('  ✅ 页面加载成功')
 

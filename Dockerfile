@@ -21,7 +21,7 @@ FROM python:3.11-slim AS backend
 
 # 元数据
 LABEL maintainer="PGWan" \
-      description="Wan Music - 多平台音乐搜索/解析/下载"
+      description="玩音乐 - 多平台音乐搜索/解析/下载"
 
 # 环境变量
 ENV PYTHONUNBUFFERED=1 \

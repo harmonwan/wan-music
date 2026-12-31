@@ -1,6 +1,6 @@
 # Backend API
 
-> Wan Music 后端 API 参考手册
+> 玩音乐 后端 API 参考手册
 
 项目总览见根目录 [README.md](../README.md)。本文档只列出**前端实际使用**的接口。
 

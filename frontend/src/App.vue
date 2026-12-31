@@ -3,7 +3,7 @@
     <a-layout class="app-container" style="min-height: 100vh;">
       <a-layout-content class="app-main">
         <div class="hero-header">
-          <h1 class="hero-title">Wan Music - 多平台音乐下载</h1>
+          <h1 class="hero-title">玩音乐 - 多平台音乐下载</h1>
           <p class="hero-subtitle">支持网易云音乐 / QQ音乐，搜索歌曲，解析真实下载地址。</p>
         </div>
 
@@ -31,7 +31,7 @@
       <a-layout-footer>
         <footer class="footer-container">
           <div class="footer-content">
-            <p class="footer-text">© 2026 Wan Music. All rights reserved.</p>
+            <p class="footer-text">© 2026 玩音乐. All rights reserved.</p>
             <p class="footer-text">开源项目 | 仅供学习</p>
             <p class="footer-text">Version {{ appVersion }} · 构建时间: {{ buildTime }}</p>
           </div>

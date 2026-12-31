@@ -1,6 +1,6 @@
 /**
  * Playwright 测试配置
- * Wan Music 前端 UI 全自动化测试
+ * 玩音乐 前端 UI 全自动化测试
  */
 
 import { defineConfig, devices } from '@playwright/test'

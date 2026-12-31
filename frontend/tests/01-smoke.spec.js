@@ -9,9 +9,9 @@ test.describe('01 - 烟雾测试', () => {
     const { page, consoleErrors, pageErrors } = await createInstrumentedPage(context)
     await page.goto('/')
     // 标题
-    await expect(page).toHaveTitle(/Wan Music/)
+    await expect(page).toHaveTitle(/玩音乐/)
     // 主标题
-    await expect(page.locator('.hero-title')).toContainText('Wan Music')
+    await expect(page.locator('.hero-title')).toContainText('玩音乐')
     // 输入框
     await expect(page.locator('.input-row .ant-input').first()).toBeVisible()
     // 搜索按钮
