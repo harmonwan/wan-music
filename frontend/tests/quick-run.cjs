@@ -20,8 +20,6 @@ const BASE_URL = process.env.BASE_URL || 'http://localhost:5175'
 const PLATFORMS = [
   { id: 'netease', name: '网易云音乐', query: '周杰伦' },
   { id: 'qq', name: 'QQ音乐', query: '邓紫棋' },
-  { id: 'kugou', name: '酷狗音乐', query: '薛之谦' },
-  { id: 'kuwo', name: '酷我音乐', query: '林俊杰' },
 ]
 const QUALITIES = [
   { value: 'standard', label: '标准' },
@@ -95,12 +93,12 @@ async function run() {
 
   // ============== 测试 2: 搜索矩阵 ==============
   console.log('')
-  console.log('▶ 测试 02 - 搜索矩阵 (2线路 × 4平台 × 3音质 = 24 组合)')
+  console.log('▶ 测试 02 - 搜索矩阵 (2线路 × 2平台 × 3音质 = 12 组合)')
   for (const l of LINES) {
     console.log(`  ── 线路: ${l.label} ──`)
     for (const p of PLATFORMS) {
       // musicdl 用更轻量查询（避免 SSE 流超时）；项目源走原查询
-      const query = (l.value === 1) ? (p.id === 'netease' ? '周杰伦' : p.id === 'qq' ? '邓紫棋' : p.id === 'kugou' ? '薛之谦' : '林俊杰') : p.query
+      const query = (l.value === 1) ? (p.id === 'netease' ? '周杰伦' : '邓紫棋') : p.query
       for (const q of QUALITIES) {
         const page = await context.newPage()
         const errors = []

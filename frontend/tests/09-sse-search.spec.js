@@ -6,7 +6,7 @@
  *   2. 收到 event:result（+ 首条 < 20s，证明并发流式）
  *   3. 收到 event:done（防 Gunicorn worker timeout）
  *
- * 4 平台 × 1 测试 = 4 spec
+ * 2 平台 × 1 测试 = 2 spec
  */
 import { test, expect } from '@playwright/test'
 import { openSettings, closeSettings } from './lib/helpers.js'
@@ -17,8 +17,6 @@ test.setTimeout(120_000)
 const PLATFORMS = [
   { id: 'netease', name: '网易云音乐', keyword: '周杰伦' },
   { id: 'qq',      name: 'QQ音乐',   keyword: '邓紫棋' },
-  { id: 'kugou',   name: '酷狗音乐', keyword: '薛之谦' },
-  { id: 'kuwo',    name: '酷我音乐', keyword: '林俊杰' },
 ]
 
 /**

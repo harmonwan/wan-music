@@ -87,9 +87,7 @@ curl http://localhost:5005/platforms
   "success": true,
   "data": [
     {"id": "netease", "name": "网易云音乐",   "color": "#e72d2c", "description": "网易云音乐平台"},
-    {"id": "qq",      "name": "QQ音乐",  "color": "#31c27c", "description": "QQ音乐平台"},
-    {"id": "kugou",   "name": "酷狗音乐", "color": "#2a8eff", "description": "酷狗音乐平台"},
-    {"id": "kuwo",    "name": "酷我音乐", "color": "#ff6600", "description": "酷我音乐平台"}
+    {"id": "qq",      "name": "QQ音乐",  "color": "#31c27c", "description": "QQ音乐平台"}
   ]
 }
 ```

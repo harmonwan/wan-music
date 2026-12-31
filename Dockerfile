@@ -21,7 +21,7 @@ FROM python:3.11-slim AS backend
 
 # 元数据
 LABEL maintainer="PGWan" \
-      description="玩音乐 - 多平台音乐搜索/解析/下载"
+      description="玩音乐 - 音乐搜索/解析/下载"
 
 # 环境变量
 ENV PYTHONUNBUFFERED=1 \
@@ -43,7 +43,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # 精简：musicdl 装了一堆项目用不到的传递依赖
     # nodejs-wheel-binaries (197M): 内嵌的 Node.js 二进制，仅 youtubeutils.py 在解析 YouTube 时才用
     # av (44M, PyAV+ffmpeg): 仅 tidalutils.py 在 TYPE_CHECKING 中引用，运行时不需要
-    # 项目平台仅 netease/qq/kugou/kuwo，YouTube/Apple/Tidal 均不用 → 可安全删除
+    # 项目平台仅 netease/qq，YouTube/Apple/Tidal 均不用 → 可安全删除
     # 保留 ytmusicapi + pywidevine 是因为 musicdl.modules.sources 在 import 时会拉 apple/youtube 模块
     # 仅删元数据 + 实际二进制目录，保留包目录占位让 import 不报错（已在本地测试过）
     && pip uninstall -y nodejs-wheel-binaries av \

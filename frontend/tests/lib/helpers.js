@@ -8,8 +8,6 @@ import { expect } from '@playwright/test'
 export const PLATFORMS = [
   { id: 'netease', name: '网易云音乐', query: '周杰伦' },
   { id: 'qq', name: 'QQ音乐', query: '邓紫棋' },
-  { id: 'kugou', name: '酷狗音乐', query: '薛之谦' },
-  { id: 'kuwo', name: '酷我音乐', query: '林俊杰' },
 ]
 
 // 音质档位（label 与后端 /config 接口一致：超清母带 / Hi-Res / 无损 / 极高 / 标准）

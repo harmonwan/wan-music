@@ -1,6 +1,6 @@
 # 玩音乐
 
-> 多平台音乐搜索、解析、下载工具
+> 音乐搜索、解析、下载工具（支持网易云音乐与 QQ音乐）
 
 [![GitHub Container Registry](https://ghcr.io/ethanwwan/wan-music)](https://github.com/ethanwwan/wan-music/pkgs/container/wan-music)
 [![Latest Release](https://img.shields.io/github/v/release/ethanwwan/wan-music?sort=semver)](https://github.com/ethanwwan/wan-music/releases/latest)
@@ -8,7 +8,7 @@
 
 ## ✨ 特性
 
-- 🎵 **多平台支持**：网易云音乐、QQ音乐
+- 🎵 **双平台支持**：网易云音乐、QQ音乐
 - 🔌 **官方 API 直连**：搜索/歌词走官方公开接口，网易云取 URL 支持 cookie 官方 EAPI 与 musicdl 竞速
 - 🔍 **搜索 + 歌单解析**：跨平台统一搜索；歌单仅支持粘贴链接解析（搜索模块独有）
 - 🎚️ **智能音质匹配**：9 档音质（standard → jymaster），按可用音质自动匹配
